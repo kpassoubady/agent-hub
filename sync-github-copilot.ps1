@@ -1,13 +1,18 @@
 <#
 .SYNOPSIS
-    Sync agent-hub agents and skills into a GitHub Copilot workspace.
+    Sync agent-hub agents and skills into a GitHub Copilot workspace or the global Copilot config.
 
 .DESCRIPTION
     Creates symlinks (or copies) of agent-hub agents and the feature-factory skill
-    into a target Copilot workspace under .github/copilot/.
+    into a target Copilot workspace under .github/copilot/, or into the user-global
+    Copilot config under ~/.copilot/ when -Global is used.
 
 .PARAMETER Workspace
     Path to the target Copilot workspace. Defaults to the current directory.
+    Ignored when -Global is used.
+
+.PARAMETER Global
+    Sync to the user-global Copilot config (~/.copilot) instead of a workspace.
 
 .PARAMETER Copy
     Copy files instead of creating symbolic links.
@@ -24,12 +29,19 @@
 
 .EXAMPLE
     .\sync-github-copilot.ps1 -Workspace "C:\projects\myapp" -Force
+
+.EXAMPLE
+    .\sync-github-copilot.ps1 -Global
+    Syncs agents to ~/.copilot globally.
 #>
 
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $false, Position = 0)]
     [string]$Workspace = "",
+
+    [Parameter(Mandatory = $false)]
+    [switch]$Global,
 
     [Parameter(Mandatory = $false)]
     [switch]$Copy,
@@ -45,18 +57,36 @@ $ErrorActionPreference = "Stop"
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 
-# Default workspace = current directory
-if ([string]::IsNullOrWhiteSpace($Workspace)) {
-    $Workspace = (Get-Location).Path
-} else {
-    if (-not (Test-Path $Workspace -PathType Container)) {
-        Write-Host "Error: Workspace path does not exist: $Workspace" -ForegroundColor Red
+$UserHome =
+    if ($env:USERPROFILE) { $env:USERPROFILE }
+    else { $env:HOME }
+
+$CopilotHome =
+    if ($env:COPILOT_HOME) { $env:COPILOT_HOME }
+    else { Join-Path $UserHome '.copilot' }
+
+if ($Global) {
+    if (-not [string]::IsNullOrWhiteSpace($Workspace)) {
+        Write-Host "Error: -Global cannot be combined with a workspace path." -ForegroundColor Red
         exit 1
     }
-    $Workspace = (Resolve-Path $Workspace).Path
+    $TargetBase = $CopilotHome
+    $ScopeLabel = "global (~/.copilot)"
 }
-
-$TargetBase = Join-Path $Workspace ".github\copilot"
+else {
+    if ([string]::IsNullOrWhiteSpace($Workspace)) {
+        $Workspace = (Get-Location).Path
+    }
+    else {
+        if (-not (Test-Path $Workspace -PathType Container)) {
+            Write-Host "Error: Workspace path does not exist: $Workspace" -ForegroundColor Red
+            exit 1
+        }
+        $Workspace = (Resolve-Path $Workspace).Path
+    }
+    $TargetBase = Join-Path $Workspace ".github\copilot"
+    $ScopeLabel = "project"
+}
 
 # Build source list
 $Sources = @()
@@ -151,7 +181,10 @@ function Install-One {
 
 Write-Host ""
 Write-Host "Agent Hub -> GitHub Copilot Sync" -ForegroundColor White
-Write-Host "Workspace: " -NoNewline; Write-Host $Workspace -ForegroundColor Cyan
+if (-not $Global) {
+    Write-Host "Workspace: " -NoNewline; Write-Host $Workspace -ForegroundColor Cyan
+}
+Write-Host "Scope:     " -NoNewline; Write-Host $ScopeLabel -ForegroundColor Cyan
 Write-Host "Target:    " -NoNewline; Write-Host $TargetBase -ForegroundColor Cyan
 Write-Host "Mode:      " -NoNewline
 if ($Copy) { Write-Host "copy" } else { Write-Host "symlink" }
