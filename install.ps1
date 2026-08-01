@@ -1,15 +1,16 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Agent Hub installer for Windows.
+    Agent Hub installer for Windows, macOS, and Linux (PowerShell).
 
 .DESCRIPTION
     Installs agent-hub modules (agents, skills, templates, hooks) into
-    $env:USERPROFILE\.claude (or a path given via -Path).
+    $env:USERPROFILE\.claude on Windows or $env:HOME/.claude elsewhere
+    (or a path given via -Path).
 
 .EXAMPLE
     .\install.ps1
-    Install all modules to ~\.claude.
+    Install all modules to ~/.claude.
 
 .EXAMPLE
     .\install.ps1 agents skills
@@ -47,10 +48,14 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+$UserHome =
+    if ($env:USERPROFILE) { $env:USERPROFILE }
+    else { $env:HOME }
+
 $ClaudeHome =
     if ($Path) { $Path }
     elseif ($env:CLAUDE_HOME) { $env:CLAUDE_HOME }
-    else { Join-Path $env:USERPROFILE '.claude' }
+    else { Join-Path $UserHome '.claude' }
 
 $ScriptDir  = Split-Path -Parent $MyInvocation.MyCommand.Definition
 $AllModules = @('agents', 'skills', 'templates', 'hooks')
