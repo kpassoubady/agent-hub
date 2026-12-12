@@ -11,6 +11,7 @@ Visual explanations of how the agent hub works. All diagrams use [Mermaid](https
 | [05-graph-engine.md](05-graph-engine.md) | The generic graph structure (fan-out, fan-in, reality anchor) and feature-factory's backend/frontend step redrawn as an explicit graph |
 | [06-adaptive-engine.md](06-adaptive-engine.md) | The thin wrapper: planner agent declares extra pre/post gates → graph-engine runs them around one opaque `feature-factory-chain` node |
 | [07-run-feedback.md](07-run-feedback.md) | A completed run's artifacts feeding mechanical checks, the scorecard shown inline at the checkpoint, and the not-yet-built `hub-improve` inbox consumer drawn as explicitly distinct |
+| [08-batch-mode.md](08-batch-mode.md) | `--batch` roadmap runs: one approval, per-feature chain and local commit, the `--limit N` segment stop with `RESUME.md`, and how it differs from a hard stop |
 
 ## Editing
 
