@@ -648,6 +648,15 @@ EOF
   fi
   echo "  acceptance-framework: $TEST_FRAMEWORK"
   echo "  command: $TEST_CMD"
+  cat <<'EOF_TEST_TIERS'
+  # Optional: only configure both after the suite has an explicit fast/slow split.
+  # Feature Factory runs fast-command every verification pass and slow-command
+  # only when the feature's mapped test coverage requires it. When tiers are
+  # configured, set command to the all-tests form for CI/release checks. If
+  # the runner's default excludes slow tests, do not leave command at that default.
+  # fast-command: <the project's fast-test selector>
+  # slow-command: <the project's slow-test selector>
+EOF_TEST_TIERS
   cat <<'EOF2'
 
 workflow:
