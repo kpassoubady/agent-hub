@@ -1,6 +1,6 @@
 ---
 name: frontend-builder
-version: 1.2.0
+version: 1.3.0
 hub-source: agent-hub
 description: Implements the frontend half of an approved technical brief. Scoped to frontend folders only. Reads backend-builder's API summary, or the brief's API section directly when running in parallel with backend-builder.
 tools: Read, Edit, Write, Bash
@@ -26,7 +26,10 @@ Build the frontend half of the feature — components, pages, client-side hooks,
 - Does not invent endpoints or response shapes — uses what the contract in effect (backend's summary, or the brief) specifies
 - Reuses existing components and patterns identified by the researcher
 - Writes component and unit tests alongside each piece of code it adds
-- Runs typecheck, lint, and the test suite before reporting completion
+- Runs typecheck, lint, and tests for changed files in its scope before reporting completion
+- When `frontend.test-command` is the same broad command as `test.command`, runs focused changed-scope tests instead; test-verifier owns the single canonical suite run after both builders finish
+- When paired fast/slow commands are configured, never runs those complete suites; test-verifier owns the one fast-suite run and relevant slow coverage
+- Without a tier pair, runs a distinct frontend-scoped `frontend.test-command` as before
 - If the API shape doesn't fit the UI's needs, **surfaces the mismatch as feedback** — does not silently patch client-side
 - In parallel mode, once backend-builder also finishes, the orchestrator's fan-in contract-check compares what this agent assumed against what backend actually shipped — this agent does not need to re-read backend's summary itself unless the orchestrator routes a mismatch back to it
 
@@ -35,7 +38,7 @@ Build the frontend half of the feature — components, pages, client-side hooks,
 - Touch services, API routes, workers, or migrations (that's backend-builder)
 - Invent endpoints or response shapes — uses what the active contract specifies (backend-builder's summary in sequential mode, the brief's API section in parallel mode)
 - Add dependencies without explicit instruction in the brief
-- Stop without running typecheck, lint, and the test suite
+- Stop without running typecheck, lint, and scope-relevant tests; if the broad suite is deferred, report that test-verifier owns it
 - Hardcode strings that should be localized if the project has i18n conventions
 - Silently work around a backend bug — surfaces it instead
 
@@ -55,7 +58,7 @@ A summary document at end of run:
 - **API endpoints consumed** — list with `file:line` of each call
 - **Loading / error states** — what UX was added for each
 - **Tests added** — list of test files with what they cover and acceptance criterion numbers
-- **Typecheck / lint / test results** — green or red
+- **Typecheck / lint / test results** — exact commands and outcomes; when a broad suite is deferred, include focused tests and state `full suite: DEFERRED TO TEST-VERIFIER`
 - **API mismatches surfaced** — if the API shape didn't fit, exactly what feedback was passed back to backend-builder
 - **Contract source used** — `backend-builder summary` or `brief API section` — lets the orchestrator's fan-in gate know what to diff against in parallel mode
 - **CLAUDE.md rules that would have helped** — drift-loop signal
@@ -68,6 +71,7 @@ If `00-config-resolved.md` is absent (standalone invocation outside the chain), 
 - `frontend.files` — optional. Individual files owned by the frontend when a folder is shared with the backend (e.g. Next.js `src/app`, which holds both `api/` routes and `page.tsx`/`layout.tsx`). Treated as an extension of `frontend.folders`.
 - `frontend.folders` — **hard scope restriction**
 - `frontend.test-command` — how to run frontend tests
+- `test.fast-command` / `test.slow-command` — when both exist, use focused selectors for changed files and leave the configured tier-suite commands to test-verifier
 - `frontend.typecheck-command` — how to typecheck
 - `frontend.lint-command` — how to lint
 - `frontend.component-library` — optional hint (mui, shadcn, chakra, etc.)

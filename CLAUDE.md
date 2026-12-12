@@ -88,7 +88,9 @@ frontend:
 test:
   folders: [...]
   acceptance-framework: playwright
-  command: "..."
+  command: "..."        # existing test command; full suite when tiers are enabled
+  fast-command: "..."   # optional; pair with slow-command
+  slow-command: "..."   # optional; pair with fast-command
 build:
   parallel-builders: auto | always | never   # default auto
 workflow:
@@ -98,6 +100,8 @@ workflow:
 ```
 
 `project.shape` controls which agents run. Missing or invalid config → Step 0 blocks (it no longer assumes `full-stack`). `backend.folders` and `frontend.folders` must not overlap — the gate rejects a config where one contains the other, since each is a hard scope restriction for its builder. `build.parallel-builders` controls whether `feature-factory`'s backend/frontend step (Step 4) runs sequentially or in parallel; `auto` defers to `spec-writer`'s per-feature `API contract confidence` line.
+
+`test.fast-command` and `test.slow-command` are optional and must be configured together. With both set, configure `test.command` to select the complete suite for explicit full verification, CI, and release checks; Feature Factory always runs the fast suite and runs slow tests only when the feature's mapped coverage requires them. Without the pair, the existing `test.command` behavior is unchanged. See `docs/test-tiering-guide.md`.
 
 ## What belongs here
 

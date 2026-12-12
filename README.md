@@ -267,6 +267,9 @@ test:
   folders: ["tests/acceptance"]
   acceptance-framework: "playwright"
   command: "npx playwright test"
+  # Optional pair, only after tests have explicit @slow tags.
+  fast-command: "npx playwright test --grep-invert @slow"
+  slow-command: "npx playwright test --grep @slow"
 
 build:
   # auto (default) — parallelize backend/frontend only when spec-writer
@@ -287,6 +290,8 @@ workflow:
   # A positive integer or `all`. Default 3. Override per run: --limit N.
   # batch-limit: 3
 ```
+
+`test.fast-command` and `test.slow-command` must be configured together. The fast suite runs on every feature; the slow suite runs only when mapped feature coverage requires it. When tiers are enabled, configure `test.command` as the full-suite command for CI/release checks. Without the pair, existing `test.command` behavior is unchanged. See [Test tiering](docs/test-tiering-guide.md).
 
 ### Project shape — skip what you don't have
 
