@@ -106,6 +106,7 @@ The gate checks all of the following and reports every failure at once, each wit
 | Shape matches sections | shape is `backend-only`/`library` but `frontend.folders` is populated |
 | Parallel flag is known | `build.parallel-builders` is set to something other than `auto`/`always`/`never` |
 | Autonomy is known | `workflow.autonomy` is not `supervised`/`guided`/`autonomous`, or `workflow.stop-on` names something outside the risk-trigger vocabulary (see [autonomy-guide.md](autonomy-guide.md)) |
+| Batch limit is known | `workflow.batch-limit` is set to something other than a positive integer or `all` |
 
 Note what is *not* on this list: the gate does not run your test suite. It checks that the command **exists**, not that it passes. Verifying behaviour is the test-verifier's job.
 

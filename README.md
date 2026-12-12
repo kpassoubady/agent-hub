@@ -98,7 +98,7 @@ flowchart TD
 | 7 | [validator](agents/validator.md) | Read, Grep, Glob | Read-only gap analysis vs story and brief; re-derives AC verdicts; checks production reachability |
 | — | [run-feedback](skills/run-feedback/SKILL.md) | *(sub-skill)* | Mechanical scorecard on the completed run, shown inline before the final checkpoint |
 
-Set `workflow.autonomy: guided` to stop pressing "yes" on simple projects, and run a whole roadmap on one approval with `/feature-factory --batch <roadmap.md>` — see [docs/autonomy-guide.md](docs/autonomy-guide.md).
+Set `workflow.autonomy: guided` to stop pressing "yes" on simple projects, and run a roadmap on one approval with `/feature-factory --batch <roadmap.md> [--limit N]` (stops cleanly every N features — default 3, or `workflow.batch-limit` — so each segment can start in a fresh session) — see [docs/autonomy-guide.md](docs/autonomy-guide.md).
 
 Orchestrated by the [feature-factory](skills/feature-factory/SKILL.md) skill (or the dynamic [adaptive-engine](docs/adaptive-engine-guide.md)). A `standard`-tier feature gets three human checkpoints: story approval, brief approval, PR review. A `trivial`-tier feature (see [Step 1.5](skills/feature-factory/SKILL.md#step-15--complexity-tier)) consolidates the first two into one lightweight checkpoint and skips story-writer/spec-writer — it never zeroes checkpoints, only combines them.
 
@@ -283,6 +283,9 @@ workflow:
   autonomy: supervised
   # autonomous only — risk triggers that still pause (this is the default list).
   # stop-on: [migration, auth-security, secrets, tenant-isolation, environment-missing]
+  # --batch only — features per invocation before a clean stop with RESUME.md.
+  # A positive integer or `all`. Default 3. Override per run: --limit N.
+  # batch-limit: 3
 ```
 
 ### Project shape — skip what you don't have

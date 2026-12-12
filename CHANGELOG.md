@@ -2,6 +2,20 @@
 
 All notable changes to this hub are recorded here. Hub follows semver; each agent file also carries its own `version:` in frontmatter for finer-grained tracking.
 
+## [0.17.0] — 2026-12-12
+
+Batch mode now runs in resumable segments so a long roadmap no longer fills one context window.
+
+### Added
+
+- **`--limit N` for `/feature-factory --batch`** (default 3; `--limit all` or `0` disables). After N features reach `done` in one invocation, the orchestrator stops cleanly at the feature boundary (commit made, tree clean) and writes `_batch/<slug>/RESUME.md` with the exact re-invocation command. It is a normal stop, not a hard stop, and never overrides a checkpoint.
+- **`workflow.batch-limit`** config key (positive integer or `all`, default 3) as the per-project default for `--limit`; precedence `--limit` > `workflow.batch-limit` > 3. Validated by the config gate (Step 0), emitted by `agent-hub-detect.sh`, documented in `CLAUDE.md`, `README.md`, `docs/config-gate-guide.md`, `docs/autonomy-guide.md`.
+- **`_batch/<slug>/carry-forward.md`** formalized: appended after each feature with decisions, exports, and accepted gaps that later features rely on; read on resume so a fresh session needs no hand-off.
+
+### Changed
+
+- `feature-factory` 1.12.0: batch checkpoint shows the segment limit; the combined hand-off is produced only when no feature is `pending`. `docs/autonomy-guide.md` §5 and `README.md` updated.
+
 ## [0.16.0] — 2026-10-27
 
 Adds configurable autonomy to the factory chain so simple projects stop needing a "yes" at every checkpoint, plus a batch mode that runs a whole roadmap on one approval.

@@ -10,6 +10,8 @@ Build a feature end-to-end through specialized agents, each with a clean context
 
 > **v0.13.0** — new Step 0.5 environment preflight before research; a `trivial`-tier fast path at Step 1.5 that can skip story-writer and spec-writer entirely behind one lightweight checkpoint; test-verifier's negative-control requirement and validator's mechanical AC roll-up rule mean a `PASS` can be forced back to `PARTIAL`/`Critical` even after test-verifier's own report labelled it passing; and Step 7 now runs the [run-feedback](../skills/run-feedback/SKILL.md) skill before Checkpoint 3. See [06-adaptive-engine.md](06-adaptive-engine.md) and [07-run-feedback.md](07-run-feedback.md) for those two additions' own diagrams.
 
+> **v0.16.0** — the three checkpoints below always wait for a human only at `workflow.autonomy: supervised` (the default). At `guided` / `autonomous`, Step 1.5, Checkpoint 1, and Checkpoint 2 auto-approve when mechanical conditions hold; hard stops always pause. `--batch` runs many features on one approval — see [08-batch-mode.md](08-batch-mode.md) and [docs/autonomy-guide.md](../docs/autonomy-guide.md).
+
 ```mermaid
 flowchart TD
     Idea[Rough feature idea]
