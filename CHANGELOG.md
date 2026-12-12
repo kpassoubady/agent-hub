@@ -2,6 +2,27 @@
 
 All notable changes to this hub are recorded here. Hub follows semver; each agent file also carries its own `version:` in frontmatter for finer-grained tracking.
 
+## [0.18.0] — 2026-12-12
+
+Establishes a forward-compatible run event contract, separates acceptance outcomes from evidence-marker checks, and shifts existing-test impact and gate ownership checks into the spec/verifier workflow.
+
+### Added
+
+- **Versioned `run-events.jsonl` contract** (`skills/loop-engine/run-event-contract.md`, installed with the skills that link to it; `docs/run-event-contract.md` is a pointer): append-only run, stage, agent, checkpoint, loop, and verification events with distinct acceptance outcomes, evidence-source labels, timing boundaries, and explicit final disposition. The orchestrator is the log's only writer (parallel graph nodes return their events for it to append), batch mode keeps a separate `_batch/<batch-slug>/run-events.jsonl` for `batch-control` events, and adaptive-engine coverage is limited to the inner `feature-factory-chain` run.
+- **Sanitized Feature Factory evaluation set** (`docs/feature-factory-evaluation-set.md`) derived from recurring hub-feedback patterns, including legacy state, changed exports, request validation, orchestrator-owned gates, production reachability, and mock-versus-live evidence.
+
+### Changed
+
+- **`feature-factory` 1.12.0 → 1.13.0**, **`loop-engine` 1.1.0 → 1.2.0**, and **`graph-engine` 1.1.0 → 1.2.0**: capture real transitions and checkpoint waits/resolutions in the shared event stream; preserve old `loop-state.jsonl` artifacts as read-only legacy input.
+- **`feature-factory` 1.13.0** also aligns its mechanical AC roll-up rule with `test-verifier` and `validator` (`PARTIAL` only when other relevant checks passed, otherwise `PENDING` or `UNCOVERED`). A criterion whose only gap is an unavailable external environment is carried to validation without builder retries or a hard stop, and blocks `PR_READY`. Orchestrator-owned gates re-run after every Step 5/6 builder loop-back, `06-orchestrator-evidence.md` without `07-validator.md` resumes as an incomplete Step 5, `PR_READY` accepts `NOT_APPLICABLE` criteria, and a trivial-tier run has no orchestrator-owned gates. Each verification pass is wrapped in a matched `verification_started`/`verification_completed` pair with its own `verification_id`, and Step 5's `report_ref` names the test-verifier invocation because that report is not saved to a file.
+- **`run-feedback` 0.1.0 → 0.2.0** and **`run-feedback-analyzer` 0.1.0 → 0.2.0**: report time-to-PR-ready, stage/agent/human-wait measurements where events support them; count final per-criterion outcomes separately from accepted-gap IDs, marker scans, and evidence-source counts; label legacy and incomplete measurements instead of rejecting old runs; report retroactive-write signals (VERIFY completions across iterations of one loop point sharing a timestamp, zero-elapsed agent invocations) without failing the run; rank outcomes for the retry-productivity check.
+- **`spec-writer` 1.5.0 → 1.6.0**, **`test-verifier` 1.3.0 → 1.4.0**, and **`validator` 1.5.0 → 1.6.0**: name affected existing tests for changed exports and request-validation behavior; assign gate owners and negative controls before build; verify orchestrator-owned evidence, evidence sources, and production reachability.
+- Updated the loop/graph templates, autonomy guide, run-feedback guide, README, and loop/run-feedback diagrams to document the event contract and outcome/evidence distinction. No standalone checker or test harness was added because this repository has no existing run-artifact test infrastructure.
+
+### Fixed
+
+- **Stale references that predate this release.** `diagrams/07-run-feedback.md` (and its row in `diagrams/README.md`), `docs/run-feedback-guide.md`, `README.md`, `skills/run-feedback/SKILL.md`, and `agents/run-feedback-analyzer.md` still described `hub-improve` as not yet built, though it shipped in `v0.15.0`; they now describe the maintainer-invoked consumer and its per-candidate approval. The guide also no longer claims inbox consumption would become automatic. These are wording fixes only, so the skill and agent keep this release's 0.2.0. `templates/graph-template.md` still listed `graph-state.json`, which graph-engine dropped in `v0.12.0`; its State section now lists the numbered artifacts and `run-events.jsonl`.
+
 ## [0.17.0] — 2026-12-12
 
 Batch mode now runs in resumable segments so a long roadmap no longer fills one context window.

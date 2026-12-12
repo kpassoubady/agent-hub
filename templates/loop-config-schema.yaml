@@ -52,7 +52,7 @@ loop:
 
   # ── State ─────────────────────────────────────────────────────
 
-  # Where to persist loop-state.jsonl.
+  # Where the loop engine appends run-events.jsonl.
   # Supports variables:
   #   {project}    — the consuming project's root
   #   {skill-name} — the calling skill's name
