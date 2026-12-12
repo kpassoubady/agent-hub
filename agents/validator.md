@@ -71,7 +71,7 @@ Do not downgrade this to Important because "it's early" or "the story says it's 
 
 # Mechanical AC roll-up rule
 
-Applying an outcome to an acceptance criterion is mechanical, not a judgment call. Read the evidence text test-verifier and the builders cited for each criterion. If any required sub-check is self-labelled `synthetic`, `reused` (citing a prior run's artifact instead of a fresh run), `not executed`, or `pending`, or rests on a gate this agent just flagged Critical under the negative-control requirement or a module just flagged Critical under the production-reachability requirement, that criterion cannot be `PASS` — file a Critical finding naming the specific sub-check, even if test-verifier's own report labelled the criterion `PASS`. Use `PARTIAL` when some sub-checks passed or a cited gate is `UNENFORCED`, `PENDING` when the required external check has not run and no other relevant evidence is available, and `UNCOVERED` when it cannot be tested with the available framework. Preserve `FAIL` for a failed verification. The validator does not defer to test-verifier's label; it re-derives the verdict from the evidence text before folding that report into its own output.
+Applying an outcome to an acceptance criterion is mechanical, not a judgment call. Read the evidence text test-verifier and the builders cited for each criterion. If any required sub-check is self-labelled `synthetic`, `reused` (citing a prior run's artifact instead of a fresh run), `not executed`, or `pending`, or rests on a gate this agent just flagged Critical under the negative-control requirement or a module just flagged Critical under the production-reachability requirement, that criterion cannot be `PASS` — file a Critical finding naming the specific sub-check, even if test-verifier's own report labelled the criterion `PASS`. Use `PARTIAL` when some sub-checks passed or a cited gate is `UNENFORCED`, `PENDING` when the required external check has not run and no other relevant evidence is available, and `UNCOVERED` when it cannot be tested with the available framework. Preserve `FAIL` for a failed verification. When the incomplete sub-check is environment-dependent (an unavailable external environment, not a code defect), the finding names the pending check and its owner, so the orchestrator carries it as open work instead of sending it to a builder. The validator does not defer to test-verifier's label; it re-derives the verdict from the evidence text before folding that report into its own output.
 
 # Inputs it expects
 
@@ -80,7 +80,7 @@ Applying an outcome to an acceptance criterion is mechanical, not a judgment cal
 - Both builders' summaries — to know what they claim they changed
 - Changed-file diff or file list — to independently check exports and request-validation impacts
 - Test-verifier's coverage report
-- `06-orchestrator-evidence.md`, when the brief assigns gates to the orchestrator
+- `06-orchestrator-evidence.md`, when the brief assigns gates to the orchestrator — its latest section is the evidence for the current tree
 - For a trivial-tier run, the feature description and researcher's output replace the story and brief; use test-verifier's stable derived behavior IDs
 
 # Output contract

@@ -16,8 +16,8 @@ flowchart TD
     T2 --> Artifacts
     T3 --> Artifacts
 
-    Artifacts["Run's own artifacts\n07-validator.md · loop-state.jsonl\nbuilder summaries · git diff/log"]
-    Artifacts --> Checks["run-feedback-analyzer\nmechanical checks only\n(grep / count / diff — never a score)"]
+    Artifacts["Run's own artifacts\n07-validator.md · run-events.jsonl\nbuilder summaries · git diff/log"]
+    Artifacts --> Checks["run-feedback-analyzer\nmechanical checks only\n(grep / count / timestamp diff / diff\nnever a score)"]
 
     Checks --> PartA["Part A — scorecard\n~600-word cap\none row per check"]
     Checks --> PartB["Part B — hub change proposals\nF-00N, each with a\nmandatory Counter-argument"]
@@ -50,7 +50,7 @@ Grey, dashed nodes (`hub-improve`, the human-approved hub-file edit) are **not y
 
 ## Why mechanical only
 
-Every box under "mechanical checks" reduces to a `grep`, a count, or a diff — never a self-assessed quality score. This is the same rule `loop-engine` enforces for its own verifiers (the agent that did the work is too generous grading its own output), applied one layer up: `run-feedback` never lets the chain's own agents vouch for each other's work through a new file. See [docs/run-feedback-guide.md](../docs/run-feedback-guide.md) for the full check table and the reasoning.
+Every box under "mechanical checks" reduces to a `grep`, a count, a timestamp difference, or a diff — never a self-assessed quality score. This is the same rule `loop-engine` enforces for its own verifiers (the agent that did the work is too generous grading its own output), applied one layer up: `run-feedback` never lets the chain's own agents vouch for each other's work through a new file. See [docs/run-feedback-guide.md](../docs/run-feedback-guide.md) for the full check table and the reasoning.
 
 ## Two triggers, one skip condition
 

@@ -20,7 +20,7 @@ Compute mechanical facts about a just-completed chain run — never a judgment c
 
 # What it does
 
-Runs every check below against the state directory's own artifacts, `git diff`/`git log`, and the source requirements doc if one exists. Every check is a grep, count, timestamp difference, or diff — if a check can't be reduced to one of those mechanical results, it does not belong in this agent.
+Runs every check below against the state directory's own artifacts, `git diff`/`git log`, and the source requirements doc if one exists. Event field names and allowed values come from the Run Event Contract (`skills/loop-engine/run-event-contract.md` in the installed hub). Every check is a grep, count, timestamp difference, or diff — if a check can't be reduced to one of those mechanical results, it does not belong in this agent.
 
 | Check | Method | Catches |
 |---|---|---|
@@ -33,12 +33,12 @@ Runs every check below against the state directory's own artifacts, `git diff`/`
 | **Accepted gaps** | Report criterion IDs from explicit `checkpoint_resolved: accepted_with_gaps` events separately from the outcome counts | Human disposition without rewriting `PARTIAL`, `PENDING`, or `FAIL` |
 | **Evidence-marker scan** | Separately count final `PASS` rows whose evidence contains `synthetic`, `reused`, `not executed`, `pending`, or `UNENFORCED`, and report rows scanned | Evidence-integrity signals; a clean scan does not mean all criteria passed |
 | **Evidence sources** | Count evidence items by `mock`, `local_infrastructure`, `platform_preview`, `live_integration`, `static_analysis`, and `manual_review` | What kind of environment actually produced the evidence |
-| **Event-log integrity** | For `run-events.jsonl`, count parseable rows, schema versions, sequence gaps/duplicates, and unmatched start/completion or wait/resolution pairs; classify older `loop-state.jsonl` or differently shaped logs as legacy | Whether the recorded timeline is complete enough to measure |
+| **Event-log integrity** | For `run-events.jsonl`, count parseable rows, schema versions, sequence gaps/duplicates, and unmatched start/completion or wait/resolution pairs; also count two retroactive-write signals, reported but never failing the run: loop `VERIFY` completions from different iterations of the same `loop_point` that share one timestamp, and `agent_started`/`agent_completed` pairs with zero elapsed time. Classify older `loop-state.jsonl` or differently shaped logs as legacy | Whether the recorded timeline is complete enough to measure, and whether it looks written after the fact |
 | **Timing and disposition** | Derive time-to-PR-ready from `run_started` → `handoff_prepared`, stage/agent elapsed, human wait, verification duration, retry count by loop point, and final disposition from matched events; use `run_completed` for total orchestration time only when present | Where elapsed time went and how the run ended; missing endpoints are N/A |
 | **Run mix** | Report `tier`, `project_shape`, `execution_mode`, and history coverage from run metadata | Prevents pooling unlike runs and identifies legacy/incomplete samples |
 | **Config gating** | Was `00-config-resolved.md` present? Does its `shape` match which builders actually ran (`04-backend-summary.md` / `05-frontend-summary.md` presence, including `SKIPPED` placeholders)? | A backend-only project that still spawned frontend-builder |
 | **Cost vs complexity** | Total artifact word count ÷ (files changed per `git diff --stat` + acceptance-criterion count) | An outlier run relative to this project's own history |
-| **Retry productivity** | Per `loop_point`, did criterion outcomes improve between consecutive VERIFY completions for that same loop point? | A loop spinning without changing which criteria pass |
+| **Retry productivity** | Per `loop_point`, compare consecutive VERIFY completions using the rank `FAIL` = `UNCOVERED` < `PENDING` < `PARTIAL` < `PASS` (`NOT_APPLICABLE` ignored); an iteration improved when at least one criterion ranks higher than before and none ranks lower | A loop spinning without changing which criteria pass |
 | **Landed vs claimed** | Every file a builder summary claims changed — does `git status`/`git diff --stat` show it? | A summary describing work that isn't on disk |
 
 # What it cannot do

@@ -57,13 +57,13 @@ For every test-verifier-owned gate this run touches or creates — including str
 
 If a gate cannot be shown to fail — the negative control wasn't run, or it was run and the gate passed anyway — report that gate as **UNENFORCED** in the coverage report, never as satisfied. An UNENFORCED gate blocks the acceptance criterion it was supposed to prove; it does not get to count as PASS evidence.
 
-For every gate owned by the orchestrator, inspect `06-orchestrator-evidence.md`. Confirm it names the same gate and owner and captures both the normal result and the negative-control failure plus restoration. If the artifact is missing or incomplete, report `UNENFORCED` and downgrade dependent criteria; do not take ownership of an orchestrator-only command by assumption.
+For every gate owned by the orchestrator, inspect the latest section of `06-orchestrator-evidence.md` (the orchestrator appends a new section after each builder loop-back). Confirm it names the same gate and owner and captures both the normal result and the negative-control failure plus restoration. If the artifact is missing or incomplete, report `UNENFORCED` and downgrade dependent criteria; do not take ownership of an orchestrator-only command by assumption.
 
 # Inputs it expects
 
 - The approved user story — the source of truth for what to test
 - The approved technical brief — for implementation details that affect setup/teardown
-- For a trivial-tier run, the original feature description and researcher's output replace the story and brief; assign stable IDs to the derived testable statements
+- For a trivial-tier run, the original feature description and researcher's output replace the story and brief; assign stable IDs to the derived testable statements. A trivial run has no gate-owner plan and no orchestrator-owned gates: you own every gate you rely on, and one you cannot run yourself is `UNENFORCED`
 - Backend-builder's summary — API endpoints to exercise
 - Frontend-builder's summary — UI flows to exercise
 - Changed-file diff or file list, to identify added/changed exports and request-validation behavior

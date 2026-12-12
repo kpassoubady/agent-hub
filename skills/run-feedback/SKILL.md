@@ -21,11 +21,11 @@ Runs the `run-feedback-analyzer` agent against a chain run's own state directory
 
 ## Mechanical only
 
-Every check `run-feedback-analyzer` runs reduces to a count, a timestamp difference, or a diff — never a judgment call, never the agent scoring its own chain's "quality." Acceptance-outcome counts come from explicit criterion verdicts; evidence-marker scans and evidence-source counts are separate. A clean keyword scan does not imply passing criteria. The skill reports numbers and labels unavailable legacy measurements rather than rejecting old runs. See `agents/run-feedback-analyzer.md` for the full check table.
+Every check `run-feedback-analyzer` runs reduces to a grep, count, timestamp difference, or diff — never a judgment call, never the agent scoring its own chain's "quality." Acceptance-outcome counts come from explicit criterion verdicts; evidence-marker scans and evidence-source counts are separate. A clean keyword scan does not imply passing criteria. The skill reports numbers and labels unavailable legacy measurements rather than rejecting old runs. See `agents/run-feedback-analyzer.md` for the full check table.
 
 ## Step 1 — Locate the run
 
-Given a state directory (passed directly, or the calling skill's own `<project>/.claude/feature-factory/<feature-slug>/` / `<project>/.claude/adaptive-engine/<feature-slug>/`), confirm at minimum `07-validator.md` (or the graph-engine equivalent — whichever node ran the validator) is present. Read `run-events.jsonl` when present and classify older `loop-state.jsonl` or differently shaped records as legacy input. If the validator artifact is missing, tell the caller which artifact is missing and stop rather than running a partial analysis silently.
+Given a state directory (passed directly, or the calling skill's own `<project>/.claude/feature-factory/<feature-slug>/` / `<project>/.claude/adaptive-engine/<feature-slug>/`), confirm at minimum `07-validator.md` (or the graph-engine equivalent — whichever node ran the validator) is present. Read `run-events.jsonl` when present (field names and allowed values: [Run Event Contract](../loop-engine/run-event-contract.md)) and classify older `loop-state.jsonl` or differently shaped records as legacy input. If the validator artifact is missing, tell the caller which artifact is missing and stop rather than running a partial analysis silently.
 
 ## Step 2 — Run the analyzer
 

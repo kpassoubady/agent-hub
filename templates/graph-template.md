@@ -90,7 +90,7 @@ graph-state.json         (node status + fan-in result — managed by graph-engin
 <node-2b-output>.md
 ```
 
-Each node that runs its own retry loop internally appends its loop-phase events to the run's shared `run-events.jsonl`, using a distinct `loop_point`/node identifier. Do not create a second log per node.
+Each node that runs its own retry loop records its loop-phase events, timestamped at each transition, under a distinct `loop_point`/node identifier in the run's shared `run-events.jsonl`. The orchestrator is the file's only writer: a parallel node returns its events with its result and the orchestrator appends them when that node returns, so concurrent nodes never race on `seq`. Do not create a second log per node.
 
 ## Failure modes
 
