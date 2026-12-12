@@ -1,6 +1,6 @@
 ---
 name: loop-engine
-version: 1.2.0
+version: 1.3.0
 hub-source: agent-hub
 description: >
   Generic loop engine that any skill can invoke for iterative work.

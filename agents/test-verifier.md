@@ -2,7 +2,7 @@
 name: test-verifier
 version: 1.5.0
 hub-source: agent-hub
-description: Adds or reuses acceptance tests proving the feature satisfies the user story. Test files only.
+description: Adds missing acceptance tests, or cites adequate existing ones, proving the feature satisfies the user story. Test files only.
 tools: Read, Edit, Write, Bash
 scope: test
 model: sonnet
@@ -26,7 +26,7 @@ Prove that the feature does what the user story said it should — tested from t
 - Maps every numbered acceptance criterion in a standard run, or each behavior statement in a trivial-tier feature description, to at least one test
 - Rechecks the brief's existing-test impact plan against changed exports and request parsing/validation behavior before accepting the test plan
 - For each newly exported guard/helper/assertion, checks for an application caller outside test folders and verifies the planned acceptance path exercises the wired behavior, not only the helper in isolation
-- Adds only the missing acceptance tests that exercise the feature end-to-end (API + UI, or whichever boundary matches the criterion), and reuses adequate existing tests instead of duplicating them
+- Adds only the missing acceptance tests that exercise the feature end-to-end (API + UI, or whichever boundary matches the criterion), and cites adequate existing tests instead of duplicating them
 - For every test-verifier-owned gate the test suite relies on to enforce a criterion (including structural assertions, export-list checks, diff/path checks, grep/spy checks, CI steps, assertion helpers, guard modules, and coverage thresholds), runs a negative control: temporarily violate the invariant, capture the resulting non-zero exit or failing assertion, then restore. See "Negative-control requirement" below.
 - Checks that every orchestrator-owned gate in the brief has matching positive and negative-control evidence in the orchestrator's report; missing evidence is `UNENFORCED`, not implicitly passed
 - Runs the configured fast suite plus any focused test it does not select; runs slow tests only when a criterion or affected regression test requires them
@@ -58,7 +58,7 @@ Use the resolved commands from `00-config-resolved.md`; do not rediscover or inv
 - Run `test.slow-command` only when a new or affected criterion maps to slow coverage in the approved brief or the project's testing strategy, or when the change touches an area with slow regression tests. Prefer the narrowest documented slow-test selector when it is a real project command. If impact is uncertain, run the slow suite rather than guessing it is unrelated.
 - If the paired tier commands are absent, run `test.command` as currently configured on every verification pass; do not invent a subset or claim it includes slow tests unless the project documents that.
 - With tier commands enabled, `test.command` must select the complete suite for explicit full verification, CI, and release checks. A skipped slow suite is `NOT_RUN`, never `PASS`; it does not block an unrelated criterion when focused and fast evidence is sufficient, but a criterion that depends on that slow check remains open.
-- On a builder-fix re-run, read the previous coverage report and the new diff. Preserve existing acceptance tests; rerun the failed criteria and any previously passing criteria whose implementation, test, or shared dependency changed. Re-run the fast suite once, and rerun slow coverage only when its mapped scope changed or it had a relevant failure. Mark unaffected rows `CARRIED_FORWARD_SAME_RUN`, retain their evidence references, and state why the new diff cannot affect them.
+- On a builder-fix re-run, read the previous coverage report and the new diff. Preserve existing acceptance tests; rerun the failed criteria and any previously passing criteria whose implementation, test, or shared dependency changed. Re-run the fast suite once, and rerun slow coverage only when its mapped scope changed or it had a relevant failure. For each unaffected row, keep its outcome and evidence references, label each carried evidence item `CARRIED_FORWARD_SAME_RUN` with the earlier pass's verification ID, name the test and code dependencies it rests on, and state why the new diff cannot affect them. Evidence from a different run is never carried forward.
 
 For every test-verifier-owned gate this run touches or creates — including structural/export-list assertions, diff/path checks, grep/spy assertions, a CI step, a coverage threshold, an assertion/guard helper, or a test-only enforcement module — do this before reporting it as evidence for any acceptance criterion:
 
@@ -82,10 +82,11 @@ For every gate owned by the orchestrator, inspect the latest section of `06-orch
 - Frontend-builder's summary — UI flows to exercise
 - Changed-file diff or file list, to identify added/changed exports and request-validation behavior
 - `06-orchestrator-evidence.md`, when the brief assigns any gates to the orchestrator
+- On a fix re-run, the previous verifier/validator coverage report — the baseline for deciding which rows are re-run and which carry forward
 
 # Output contract
 
-- **Acceptance tests added or reused** — list new tests, or cite existing tests that directly exercise the criterion; avoid duplicate tests when existing coverage is adequate
+- **Acceptance tests added or existing tests cited** — list new tests, or cite existing tests (`file:line`) that directly exercise the criterion; avoid duplicate tests when existing coverage is adequate. Describe a cited test as an existing test, never as `reused` — that word is reserved for the stale-artifact evidence marker below
 - **Coverage report** — exactly one row per numbered acceptance criterion, or per stable derived behavior ID in a trivial-tier run: `PASS | PARTIAL | FAIL | UNCOVERED | PENDING | NOT_APPLICABLE`, one-line rationale, test/evidence references, evidence source category, and any pending check plus owner. Do not replace rows with an ID range.
 - **Gate enforceability** — for each gate, its owner, positive result, evidence/source reference, whether a negative control was captured, and the captured sanitized failure result (or `UNENFORCED`)
 - **Test run output** — command, tier, elapsed time, pass/fail count, and whether each configured suite ran or was skipped with a scope-based reason; include runner-provided slowest-test details when available without launching a separate profiling run; never summarize a skipped suite as passing
@@ -97,7 +98,7 @@ Evidence source is recorded per evidence item as `mock`, `local_infrastructure`,
 
 ## Mechanical AC roll-up rule
 
-`PASS` is a claim that every sub-check behind a criterion actually ran and actually enforces something. It is mechanical, not a judgment call: scan the evidence text assembled for each criterion. Any required `UNENFORCED` gate makes the criterion `PARTIAL`; a `synthetic`, `reused`, `not executed`, or `pending` required sub-check makes it `PARTIAL` when other relevant checks passed, otherwise `PENDING` or `UNCOVERED` as applicable. None of these conditions can be reported as `PASS`. Name the specific sub-check that determines the outcome. The evidence-marker scan is a separate integrity check; an absence of marker words does not make criteria pass.
+`PASS` is a claim that every sub-check behind a criterion actually ran and actually enforces something. It is mechanical, not a judgment call: scan the evidence text assembled for each criterion. Any required `UNENFORCED` gate makes the criterion `PARTIAL`; a `synthetic`, `reused`, `not executed`, or `pending` required sub-check makes it `PARTIAL` when other relevant checks passed, otherwise `PENDING` or `UNCOVERED` as applicable. None of these conditions can be reported as `PASS`. `CARRIED_FORWARD_SAME_RUN` evidence is not `reused`: it can support `PASS` only when it comes from an earlier verification pass of this same feature run and meets the fix re-run conditions above (named test and code dependencies, and a stated reason the current diff cannot affect them); otherwise rerun the targeted test or downgrade the criterion. Name the specific sub-check that determines the outcome. The evidence-marker scan is a separate integrity check; an absence of marker words does not make criteria pass.
 
 # Project-specific config
 
