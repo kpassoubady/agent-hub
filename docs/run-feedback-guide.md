@@ -64,7 +64,7 @@ The agent writes one file, `<state-dir>/08-feedback.md`, in two parts with diffe
 
 The counter-argument requirement exists because a mechanical-findings generator is still a plausibility generator once it starts proposing changes — every finding is real, computed data, but "this data implies the hub should change X" is a judgment call, and the cheapest defense against a skill talking itself into hub churn is to force it to also state the best argument against its own proposal. In the one real run this shipped against (InvoiceGen, `test-foundation-and-cloudflare-compatibi`), 3 of 4 findings carried a counter-argument suggesting the actual gap was enforcement of an existing rule, not a new rule — exactly the kind of signal a recurrence gate is supposed to weigh before anyone edits a hub file.
 
-`Recurrence` always reads "1 run" here — this agent has no visibility into other runs. Counting recurrence across runs is explicitly out of scope; see "Where this is headed" below.
+`Recurrence` always reads "1 run" here — this agent has no visibility into other runs. Counting recurrence across runs is `hub-improve-analyzer`'s job, not this agent's; see "Consuming the inbox: `hub-improve`" below.
 
 ## When it runs
 
@@ -83,18 +83,19 @@ When the hub's root is discoverable locally (the directory containing `agents/`,
 
 When it isn't discoverable — a common case, since the hub is usually installed into `~/.claude/` with no back-pointer to where it was cloned from — the agent doesn't fail or guess a path. It prints the exact file Part B would have been written to and a copy command the user can run once they know where their hub lives. Losing the inbox entry silently would recreate the same failure mode as the never-populated `learning/` directories: a capture mechanism that only works when nothing gets in its way.
 
-> **Where this is headed — not yet implemented.**
->
-> `run-feedback` is the producer side only. It writes findings; nothing reads them yet. The intended next piece is `hub-improve` — a consumer skill that would read the inbox, cluster findings by target file, and only propose an actual hub edit once a finding recurs across **at least two independent runs**, or is severity `high` with verified evidence. That threshold is deliberate: this guide's one real inbox entry showed 3 of 4 findings carrying a counter-argument suggesting the fix was enforcement of an existing rule rather than a new rule — precisely the kind of single-run noise a recurrence gate exists to filter before any hub file gets touched.
->
-> Over time, that would close the loop the `learning/` directories were meant to close in `v0.2.0` and never did, because capture there was manual. `run-feedback` makes capture automatic; `hub-improve` would make consumption automatic too — but it does not exist yet.
->
-> **Nothing in the hub auto-edits agent or skill files today.** `run-feedback` only ever writes findings to a run's own state directory and, when possible, the inbox. A human reads Part A at the checkpoint and Part B's proposals in the inbox, and a human decides what — if anything — happens next.
+## Consuming the inbox: `hub-improve`
+
+`run-feedback` is the producer side. The consumer is `hub-improve` (shipped in `v0.15.0`), a standalone skill the hub maintainer invokes with `/hub-improve`. It is never wired into a project's automatic run, because its value comes from findings accumulating across runs. Its `hub-improve-analyzer` agent reads the inbox, clusters findings by target file and underlying behaviour, and recomputes recurrence itself by counting distinct source runs, since every entry's own `Recurrence` line says "1 run" by construction. A cluster becomes a proposal candidate only if it recurs across **at least two independent runs**, or is a single severity-`high` finding whose evidence the analyzer re-verifies that pass. That threshold is deliberate: this guide's one real inbox entry showed 3 of 4 findings carrying a counter-argument suggesting the fix was enforcement of an existing rule rather than a new rule — precisely the kind of single-run noise a recurrence gate exists to filter before any hub file gets touched.
+
+This closes the loop the `learning/` directories were meant to close in `v0.2.0` and never did, because capture there was manual. `run-feedback` makes capture automatic. Consumption stays deliberate: the maintainer chooses when to run `hub-improve`, and a human approves every change it makes.
+
+> **Nothing in the hub auto-edits agent or skill files.** `run-feedback` only writes findings to a run's own state directory and, when possible, the inbox. `hub-improve-analyzer` only writes `llm-context/feedback/hub-improve-report.md`. `hub-improve` presents its candidates one at a time, and the human applies, rejects, or defers each. Only an approved candidate edits a hub file, with a version bump and a `CHANGELOG.md` entry. Rejected entries move to `inbox/rejected/`, and deferred entries stay in the inbox for a future run to pair with.
 
 ## See also
 
 - [`agents/run-feedback-analyzer.md`](../agents/run-feedback-analyzer.md) — the agent, full check table and output contract
 - [`skills/run-feedback/SKILL.md`](../skills/run-feedback/SKILL.md) — the orchestrating skill
-- [`diagrams/07-run-feedback.md`](../diagrams/07-run-feedback.md) — the flow, including the not-yet-built `hub-improve` step drawn as explicitly distinct
+- [`skills/hub-improve/SKILL.md`](../skills/hub-improve/SKILL.md) and [`agents/hub-improve-analyzer.md`](../agents/hub-improve-analyzer.md) — the inbox consumer and its analyzer
+- [`diagrams/07-run-feedback.md`](../diagrams/07-run-feedback.md) — the flow, from a run's artifacts through the scorecard, the inbox, and `hub-improve`'s per-candidate approval
 - [`skills/loop-engine/SKILL.md`](../skills/loop-engine/SKILL.md) — the "verifier separate from executor" principle this guide's mechanical-only section borrows
 - `llm-context/todos/2026-08-27-run-retrospective-and-feedback-skill.md` §8 — the original proposal and the real defects that motivated it

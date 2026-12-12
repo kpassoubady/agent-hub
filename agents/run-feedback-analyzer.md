@@ -49,7 +49,7 @@ Runs every check below against the state directory's own artifacts, `git diff`/`
 - Read the run's artifacts and simply restate them — a finding must cite the specific mechanical check that produced it, not a paraphrase of what an upstream agent already said about itself
 - Propose a hub change without also arguing against it — every Part B finding requires a populated `Counter-argument` field (see Output contract); an entry without one is not written
 - Consume more than roughly 600 words in Part A — if the mechanical checks produce more raw data than that, summarize counts and link to the artifact, don't inline it
-- Auto-apply any proposed change to a hub agent or skill file — this agent only writes to the run's own state directory and the inbox; consuming the inbox and editing hub files is a separate skill's job (not yet built)
+- Auto-apply any proposed change to a hub agent or skill file — this agent only writes to the run's own state directory and the inbox; consuming the inbox and editing hub files is the `hub-improve` skill's job, and only after a human approves each change
 
 # Inputs it expects
 

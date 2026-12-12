@@ -21,7 +21,7 @@ Establishes a forward-compatible run event contract, separates acceptance outcom
 
 ### Fixed
 
-- **Stale references that predate this release.** `diagrams/07-run-feedback.md` (and its row in `diagrams/README.md`) still drew `hub-improve` as not yet built, though it shipped in `v0.15.0`; the diagram now shows the maintainer-invoked consumer and its per-candidate approval. `templates/graph-template.md` still listed `graph-state.json`, which graph-engine dropped in `v0.12.0`; its State section now lists the numbered artifacts and `run-events.jsonl`.
+- **Stale references that predate this release.** `diagrams/07-run-feedback.md` (and its row in `diagrams/README.md`), `docs/run-feedback-guide.md`, `README.md`, `skills/run-feedback/SKILL.md`, and `agents/run-feedback-analyzer.md` still described `hub-improve` as not yet built, though it shipped in `v0.15.0`; they now describe the maintainer-invoked consumer and its per-candidate approval. The guide also no longer claims inbox consumption would become automatic. These are wording fixes only, so the skill and agent keep this release's 0.2.0. `templates/graph-template.md` still listed `graph-state.json`, which graph-engine dropped in `v0.12.0`; its State section now lists the numbered artifacts and `run-events.jsonl`.
 
 ## [0.17.0] — 2026-12-12
 

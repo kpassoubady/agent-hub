@@ -16,7 +16,7 @@ Runs the `run-feedback-analyzer` agent against a chain run's own state directory
 
 **Do not use this skill for:**
 - Grading a run's code quality, architecture, or design choices — that's `code-reviewer` / `validator`'s job, and this skill's whole design rests on never producing that kind of output (see "Mechanical only" below)
-- Applying any proposed hub change — this skill only writes findings; consuming them and editing hub agent/skill files is `hub-improve`'s job (not yet built — see the hub's own todo tracking)
+- Applying any proposed hub change — this skill only writes findings; consuming them and editing hub agent/skill files is `hub-improve`'s job (`skills/hub-improve/SKILL.md`), run separately by the hub maintainer and applying only human-approved changes
 - A run still missing `07-validator.md` — several checks need the validator's coverage report; run this after Step 6/the graph's validator node, not before
 
 ## Mechanical only
@@ -50,7 +50,7 @@ Both callers fold Part A into their existing checkpoint summary rather than pres
 
 - Gate the chain on its own findings — Part A and B are informational; the chain does not pause or fail because this skill ran, even if it finds a Critical-shaped issue (that issue was `validator`'s job to catch and block on already)
 - Consume more than the ~600-word Part A cap per run — this is a net token add to every run, so it stays cheap; see `agents/run-feedback-analyzer.md`'s "What it cannot do"
-- Build or maintain the hub-side inbox consumer — writing to `llm-context/feedback/inbox/` is this skill's job; reading it, clustering by recurrence, and editing hub files is a separate skill, not yet built
+- Build or maintain the hub-side inbox consumer — writing to `llm-context/feedback/inbox/` is this skill's job; reading it, clustering by recurrence, and editing hub files is `hub-improve`'s job, invoked separately by the hub maintainer
 - Skip a trivial-tier feature-factory run — a trivial run still produced code and still ran test-verifier/validator, so the same mechanical checks apply; only the artifacts this skill reads differ (feature description + researcher output stand in for story + brief, same as everywhere else in a trivial run)
 - Run against a state directory with no validator output yet — see Step 1
 

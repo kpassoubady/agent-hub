@@ -72,7 +72,7 @@ Every box under "mechanical checks" reduces to a `grep`, a count, a timestamp di
 
 ## See also
 
-- [docs/run-feedback-guide.md](../docs/run-feedback-guide.md) — full guide: the problem it solves, the check table explained, the output contract, and the "where this is headed" arc
+- [docs/run-feedback-guide.md](../docs/run-feedback-guide.md) — full guide: the problem it solves, the check table explained, the output contract, and how `hub-improve` consumes the inbox
 - [agents/run-feedback-analyzer.md](../agents/run-feedback-analyzer.md) — the agent
 - [skills/run-feedback/SKILL.md](../skills/run-feedback/SKILL.md) — the orchestrating skill
 - [skills/hub-improve/SKILL.md](../skills/hub-improve/SKILL.md) — the inbox consumer, invoked by the hub maintainer
