@@ -19,6 +19,10 @@ Establishes a forward-compatible run event contract, separates acceptance outcom
 - **`spec-writer` 1.5.0 → 1.6.0**, **`test-verifier` 1.3.0 → 1.4.0**, and **`validator` 1.5.0 → 1.6.0**: name affected existing tests for changed exports and request-validation behavior; assign gate owners and negative controls before build; verify orchestrator-owned evidence, evidence sources, and production reachability.
 - Updated the loop/graph templates, autonomy guide, run-feedback guide, README, and loop/run-feedback diagrams to document the event contract and outcome/evidence distinction. No standalone checker or test harness was added because this repository has no existing run-artifact test infrastructure.
 
+### Fixed
+
+- **Stale references that predate this release.** `diagrams/07-run-feedback.md` (and its row in `diagrams/README.md`) still drew `hub-improve` as not yet built, though it shipped in `v0.15.0`; the diagram now shows the maintainer-invoked consumer and its per-candidate approval. `templates/graph-template.md` still listed `graph-state.json`, which graph-engine dropped in `v0.12.0`; its State section now lists the numbered artifacts and `run-events.jsonl`.
+
 ## [0.17.0] — 2026-12-12
 
 Batch mode now runs in resumable segments so a long roadmap no longer fills one context window.

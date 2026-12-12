@@ -84,11 +84,14 @@ Fall back to sequential subagent calls where dynamic workflows aren't available.
 All intermediate outputs persist under `<state-dir>`:
 
 ```
-graph-state.json         (node status + fan-in result — managed by graph-engine)
 <node-1-output>.md
 <node-2a-output>.md
 <node-2b-output>.md
+<node-3-output>.md       (fan-in result: promised vs each node's output, match/mismatch verdict)
+run-events.jsonl         (canonical timeline and loop log; the orchestrator is its only writer)
 ```
+
+There is no `graph-state.json`. Which output files exist is the node status, and the fan-in result lives in `<node-3-output>.md` rather than in a second file that restates it; a resume walks this listing. See [graph-engine's State tracking](../skills/graph-engine/SKILL.md#state-tracking). Declare a separate structured state file only if this graph needs cross-node bookkeeping its artifacts can't capture (many nodes, status not implied by one file's presence, a fan-in over more than two sources). If you do, write each node to it as that node finishes, list every declared node, and make any `reality-anchor` field a pointer to captured output (a file path or exit code), never free text.
 
 Each node that runs its own retry loop records its loop-phase events, timestamped at each transition, under a distinct `loop_point`/node identifier in the run's shared `run-events.jsonl`. The orchestrator is the file's only writer: a parallel node returns its events with its result and the orchestrator appends them when that node returns, so concurrent nodes never race on `seq`. Do not create a second log per node.
 
