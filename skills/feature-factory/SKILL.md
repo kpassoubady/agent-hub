@@ -1,15 +1,15 @@
 ---
 name: feature-factory
-version: 1.11.0
+version: 1.12.0
 hub-source: agent-hub
-description: Orchestrates the 7-agent factory chain to build a feature from idea to validated implementation, with three human checkpoints that a configurable autonomy level (`supervised`/`guided`/`autonomous`) can auto-approve when mechanical conditions hold, a batch mode that runs a whole roadmap on one approval, a blocking config gate, an environment preflight, mechanical gate/AC enforcement, a trivial-tier fast path for small features, and an automatic mechanical run-feedback scorecard at hand-off.
+description: Orchestrates the 7-agent factory chain to build a feature from idea to validated implementation, with three human checkpoints that a configurable autonomy level (`supervised`/`guided`/`autonomous`) can auto-approve when mechanical conditions hold, a batch mode that runs a roadmap on one approval in resumable segments of `--limit N` features (default 3, set per project with `workflow.batch-limit`), a blocking config gate, an environment preflight, mechanical gate/AC enforcement, a trivial-tier fast path for small features, and an automatic mechanical run-feedback scorecard at hand-off.
 ---
 
 # Feature Factory
 
 Orchestrates the 7-agent factory chain: researcher → story-writer → spec-writer → backend-builder + frontend-builder → test-verifier → validator.
 
-Three human checkpoints — story approval, brief approval, PR review — for `standard`-tier features. A `trivial`-tier feature (see [Step 1.5](#step-15--complexity-tier)) collapses the first two into one lightweight checkpoint and skips story-writer and spec-writer entirely; test-verifier and validator still run unchanged. Everything else runs on its own. How many of those checkpoints actually wait for a human is set by the [autonomy level](#autonomy-levels); `/feature-factory --batch <roadmap>` runs many features on one approval — see [Batch mode](#batch-mode). The backend/frontend step runs sequentially or in parallel per feature — see [Step 4](#step-4--build) and [graph-engine](../graph-engine/SKILL.md).
+Three human checkpoints — story approval, brief approval, PR review — for `standard`-tier features. A `trivial`-tier feature (see [Step 1.5](#step-15--complexity-tier)) collapses the first two into one lightweight checkpoint and skips story-writer and spec-writer entirely; test-verifier and validator still run unchanged. Everything else runs on its own. How many of those checkpoints actually wait for a human is set by the [autonomy level](#autonomy-levels); `/feature-factory --batch <roadmap> [--limit N]` runs many features on one approval, stopping cleanly every N features (`workflow.batch-limit`, default 3) so each segment starts with a fresh context window — see [Batch mode](#batch-mode). The backend/frontend step runs sequentially or in parallel per feature — see [Step 4](#step-4--build) and [graph-engine](../graph-engine/SKILL.md).
 
 ## When to use
 
@@ -56,6 +56,7 @@ If the detector is unavailable (hub path unknown, script missing), hand-write a 
 | Shape matches sections | shape is `backend-only`/`library` but `frontend.folders` is populated, or `frontend-only` but `backend.folders` is populated |
 | Parallel flag is known | `build.parallel-builders` is set and is not `auto` \| `always` \| `never` |
 | Autonomy is known | `workflow.autonomy` is set and is not `supervised` \| `guided` \| `autonomous`, or `workflow.stop-on` contains anything outside the risk-trigger vocabulary in [docs/autonomy-guide.md](../../docs/autonomy-guide.md#3-auto-approval-conditions) |
+| Batch limit is known | `workflow.batch-limit` is set and is not a positive integer or `all` |
 
 If `test.command` (or any `*-command` key) resolves to a placeholder rather than a real command — `agent-hub-detect.sh`'s own fallback text (`echo 'no test command configured'`), or a `REPLACE_ME` folder it couldn't confirm — treat that the same as failing the "commands resolve" check: **fail, do not proceed.** Point the user at the `test-bootstrap` skill to install a real framework and smoke test first, then re-run Step 0. A chain that "passes" tests by running `echo` is worse than one that visibly has no tests, because the coverage report and validator will both report green.
 
@@ -100,6 +101,7 @@ backend.lint-command: pnpm lint
 build.parallel-builders: auto
 autonomy: guided            # resolved: --autonomy flag > workflow.autonomy > supervised
 stop-on: migration, auth-security, secrets, tenant-isolation, environment-missing
+batch-limit: 3              # resolved: --limit flag > workflow.batch-limit > 3 (batch mode only)
 ```
 
 **Every downstream agent reads this file, not the YAML.** That is what makes Step 0 binding rather than advisory. It also means each command string is resolved and validated exactly once instead of being re-derived by the researcher, the spec-writer, and both builders.
@@ -314,7 +316,7 @@ Before presenting Checkpoint 3, invoke the [run-feedback skill](../run-feedback/
 - Run-feedback's scorecard (Part A of `08-feedback.md`), plus a note naming how many Part B hub-change proposals exist and whether they were filed to the hub's inbox
 - The local branch name and a suggested PR title
 
-The chain stops here at every autonomy level — Checkpoint 3 gates nothing. In batch mode this summary is replaced by one combined hand-off (see [Batch mode](#batch-mode)). The hub never opens PRs on its own — the human reviews the diff and runs `gh pr create` (or equivalent).
+The chain stops here at every autonomy level — Checkpoint 3 gates nothing. In batch mode this summary is replaced by one combined hand-off when the batch finishes, or by a short `RESUME.md` summary at a `--limit` segment stop (see [Batch mode](#batch-mode)). The hub never opens PRs on its own — the human reviews the diff and runs `gh pr create` (or equivalent).
 
 ## Loop control
 
@@ -496,15 +498,16 @@ Every auto-approval is recorded — `STATUS: AUTO-APPROVED` on the artifact, a r
 
 ## Batch mode
 
-`/feature-factory --batch <roadmap.md> [--autonomy guided|autonomous]` runs a list of features on one approval. Requires `guided` or `autonomous`; at `supervised`, ask the user to pick one.
+`/feature-factory --batch <roadmap.md> [--autonomy guided|autonomous] [--limit N]` runs a list of features on one approval, in segments of at most `N` features per invocation. `N` resolves as `--limit` flag > `workflow.batch-limit` > **3**; `all` (or `--limit 0`) disables the cap. Requires `guided` or `autonomous`; at `supervised`, ask the user to pick one.
 
-1. **Preconditions.** Step 0 runs once for the batch. If `git status --porcelain` is non-empty, stop (hard stop H6) — per-feature diffs can't be isolated.
-2. **Parse** the roadmap: each top-level bullet or `##` heading is a feature, in order; an optional `depends-on: <n>` line marks a prerequisite. Write `<project>/.claude/feature-factory/_batch/<batch-slug>/batch.md` — a table of `# | feature | slug | status` (`pending | running | done | stopped | skipped | blocked`).
-3. **🛑 BATCH CHECKPOINT (the only routine approval)** — show the ordered features, the autonomy level, the hard-stop list, and the git behaviour (local branch `batch/<batch-slug>`, one local commit per completed feature, nothing pushed). Ask: approve, edit the list, or abort.
-4. **Run each feature sequentially** — never in parallel, features share the working tree — through Steps 1–7 under the chosen level, each with its own state directory and run-feedback scorecard. Update `batch.md` the moment a status changes. After a feature completes, commit it locally.
-5. **On a hard stop**, mark the feature `stopped`, pause the batch, and ask: resume after the fix, skip it (features that `depends-on` it become `blocked`), or abort. Never continue past a stopped feature on your own.
-6. **Hand-off:** one combined summary instead of per-feature Checkpoint 3s — per-feature status/files/tests/open validator findings, the merged **Auto-approved decisions** section, and each scorecard's headline line.
-7. **Resume:** re-invoking with the same roadmap reads `batch.md` and skips `done` features.
+1. **Preconditions.** Step 0 runs once per invocation. If `git status --porcelain` is non-empty, stop (hard stop H6) — per-feature diffs can't be isolated.
+2. **Parse** the roadmap: each top-level bullet or `##` heading is a feature, in order; an optional `depends-on: <n>` line marks a prerequisite. Write `<project>/.claude/feature-factory/_batch/<batch-slug>/batch.md` — a table of `# | feature | slug | status` (`pending | running | done | stopped | skipped | blocked`). On re-invocation, read the existing `batch.md` instead of re-parsing, and also read `_batch/<batch-slug>/carry-forward.md` if present.
+3. **🛑 BATCH CHECKPOINT (the only routine approval)** — show the ordered features, the autonomy level, the segment limit, the hard-stop list, and the git behaviour (local branch `batch/<batch-slug>`, one local commit per completed feature, nothing pushed). Ask: approve, edit the list, or abort. On a resumed invocation, show only the remaining features and ask once more.
+4. **Run each feature sequentially** — never in parallel, features share the working tree — through Steps 1–7 under the chosen level, each with its own state directory and run-feedback scorecard. Update `batch.md` the moment a status changes. After a feature completes, commit it locally, then append to `carry-forward.md` any decision or interface fact later features depend on (exports, response shapes, naming rules, accepted gaps) — one short bullet each, never a transcript.
+5. **Segment limit.** Count features that reach `done` during *this invocation* (features already `done` on entry, `skipped`, and `blocked` do not count). Right after a feature's commit and `batch.md`/`carry-forward.md` updates, if the count equals `N` and any feature is still `pending`, stop cleanly — the tree is clean and all state is on disk. Write `_batch/<batch-slug>/RESUME.md` (the exact re-invocation command with the same flags, the branch to verify, the next pending feature number, and the one-line status of every `done` feature) and print its contents. Do not start the next feature. This is a normal stop, not a hard stop: do not mark anything `stopped`. The limit never overrides a checkpoint, so a feature waiting at a human checkpoint or hard stop pauses there regardless of the count.
+6. **On a hard stop**, mark the feature `stopped`, pause the batch, and ask: resume after the fix, skip it (features that `depends-on` it become `blocked`), or abort. Never continue past a stopped feature on your own.
+7. **Hand-off:** when no `pending` feature remains, one combined summary instead of per-feature Checkpoint 3s — per-feature status/files/tests/open validator findings, the merged **Auto-approved decisions** section (across all segments, built from each feature's `00-approvals.md`), and each scorecard's headline line. A segment stop prints only the short `RESUME.md` summary, not the combined hand-off.
+8. **Resume:** re-invoking with the same roadmap reads `batch.md` and skips `done` features; each invocation gets a fresh `N`. Starting each segment in a new session keeps the context window small — the orchestrator restores everything it needs from `batch.md`, `carry-forward.md`, and the per-feature state directories, not from conversation history.
 
 Detail and rationale: [docs/autonomy-guide.md §5](../../docs/autonomy-guide.md#5-batch-mode--one-approval-for-a-roadmap).
 

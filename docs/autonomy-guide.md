@@ -12,6 +12,7 @@ Set in `.agenthub-config.yaml`, overridable per run with `--autonomy <level>`. P
 workflow:
   autonomy: guided            # supervised | guided | autonomous  (default: supervised)
   stop-on: [migration, auth-security, secrets, tenant-isolation, environment-missing]   # autonomous only; this is the default
+  batch-limit: 3              # positive integer | all  (default: 3; --batch only; see §5)
 ```
 
 | Checkpoint | `supervised` | `guided` | `autonomous` |
@@ -61,7 +62,7 @@ Auto-approval is only safe if it is reviewable afterwards.
 ## 5. Batch mode — one approval for a roadmap
 
 ```
-/feature-factory --batch <roadmap.md> [--autonomy guided|autonomous]
+/feature-factory --batch <roadmap.md> [--autonomy guided|autonomous] [--limit N]
 ```
 
 Requires `guided` or `autonomous` (a `supervised` batch would just be N supervised runs; the skill asks you to pick a level instead).
@@ -70,9 +71,11 @@ Requires `guided` or `autonomous` (a `supervised` batch would just be N supervis
 2. **One batch checkpoint.** Show the ordered list, the autonomy level, the hard-stop list, and the git behavior below. This is the only routine approval.
 3. **Run sequentially**, not in parallel — features share the working tree. Each feature runs the full chain under the chosen level, with its own state directory and its own `run-feedback` scorecard.
 4. **Git.** Work happens on a local branch `batch/<batch-slug>`, with one local commit per completed feature (so each feature's diff is isolated and revertable). Nothing is pushed.
-5. **Hard stop mid-batch.** The batch pauses at that feature (`stopped`) and asks: resume after you fix it, skip it (its dependents become `blocked`), or abort. It never silently continues past a stopped feature.
-6. **One combined hand-off** at the end instead of N Checkpoint 3 summaries: a per-feature table (status, files, tests, open validator findings, risk triggers seen), the combined "Auto-approved decisions" section, and each feature's scorecard line.
-7. **Resume.** Re-running with the same roadmap reads `batch.md` and skips `done` features.
+5. **Segment limit (`--limit N`, or `workflow.batch-limit`; default 3).** Precedence: `--limit` flag > `workflow.batch-limit` > 3. A long roadmap in one conversation fills the context window, and quality drops well before it is full. After `N` features reach `done` in one invocation, the orchestrator stops cleanly at the feature boundary (tree clean, commit made, `batch.md` updated) and writes `_batch/<batch-slug>/RESUME.md` with the exact command to continue. Only features completed in *this* invocation count; previously `done`, `skipped`, and `blocked` features do not. `--limit all` (or `0`) removes the cap. Choose `N` from your context window: 3 is a conservative default, 5 is reasonable on a 1M-token window with small features, and 1 gives one feature per session. The limit is a normal stop, not a hard stop; it never skips or shortens a checkpoint.
+6. **`carry-forward.md`.** After each feature's commit the orchestrator appends short bullets to `_batch/<batch-slug>/carry-forward.md`: decisions, exported names, response shapes, and accepted gaps that later features rely on. A resumed invocation reads it, so a fresh session loses nothing that a hand-off would have carried. Keep it factual and terse; it is not a transcript.
+7. **Hard stop mid-batch.** The batch pauses at that feature (`stopped`) and asks: resume after you fix it, skip it (its dependents become `blocked`), or abort. It never silently continues past a stopped feature.
+8. **One combined hand-off** when no feature is `pending`, instead of N Checkpoint 3 summaries: a per-feature table (status, files, tests, open validator findings, risk triggers seen), the combined "Auto-approved decisions" section across all segments, and each feature's scorecard line. A segment stop prints only the `RESUME.md` summary.
+9. **Resume.** Re-running with the same roadmap reads `batch.md` and skips `done` features; start it in a fresh session so each segment begins with an empty context. `RESUME.md`, `batch.md`, and `carry-forward.md` live under `.claude/feature-factory/`, which is gitignored in consuming projects, so they never dirty the tree (the dirty-tree check H6 applies on every invocation).
 
 ## 6. Tuning
 
