@@ -16,7 +16,7 @@ The same retrospective found three concrete defects that a human reading the fin
 
 ## Mechanical only — never a self-assessed quality score
 
-Every check `run-feedback-analyzer` runs reduces to a `grep`, a count, or a diff. It never scores a run's "quality," and it never grades its own chain's work.
+Every check `run-feedback-analyzer` runs reduces to a count, timestamp difference, or diff. It never scores a run's "quality," and it never grades its own chain's work.
 
 This mirrors a rule `loop-engine` already enforces one level down: **the agent that did the work is too generous grading its own output**, so a loop's verifier must be a separate agent, a hard test, or a measurable condition — never the executor judging itself. `run-feedback` applies the same logic one layer up. If it let itself write "the researcher's analysis was thorough" or "the implementation looks clean," it would be the chain's own agents vouching for each other's work through a new file, which is exactly the failure mode verification theatre already demonstrated: a plausible-looking artifact of enforcement, standing in for enforcement.
 
@@ -28,25 +28,37 @@ The full table, from `agents/run-feedback-analyzer.md`:
 
 | Check | What it does | What it's catching |
 |---|---|---|
-| **Gate enforceability** | For each gate created this run, does the validator's coverage report record a captured negative-control result for it? | A gate that passes vacuously forever |
+| **Gate enforceability** | For every PASS gate, does the report for its named owner record a positive result and captured negative control? | An unowned or unenforced gate, including orchestrator-owned gates |
 | **Orphan code** | `grep`s every new exported symbol for a non-test caller | An enforcement helper called by nothing |
 | **Coverage-scope bias** | Diffs the coverage tool's include-list against files actually on disk in scoped dirs | A coverage list that quietly excludes the one untested file |
 | **Threshold drift** | Requirements-stated thresholds vs. the project's configured thresholds | A documented-but-not-configured threshold |
 | **Duplication ratio** | Word count per artifact, plus overlap against upstream artifacts | Acceptance criteria restated four times |
-| **AC roll-up integrity** | Any `PASS` verdict whose evidence text contains `synthetic`, `reused`, `not executed`, or `pending` | An overclaimed PASS |
-| **State-file honesty** | Distinct timestamps in `loop-state.jsonl` vs. entry count | Retroactive, batched writes |
+| **Acceptance outcomes** | Count final per-criterion `PASS`, `PARTIAL`, `FAIL`, `UNCOVERED`, `PENDING`, and `NOT_APPLICABLE` verdicts | The actual outcome distribution |
+| **Evidence markers** | Count marker matches in PASS evidence and rows scanned, separately from verdict counts | An overclaimed PASS; a clean scan is not a pass result |
+| **Evidence sources** | Count `mock`, `local_infrastructure`, `platform_preview`, `live_integration`, `static_analysis`, and `manual_review` evidence items | What environment produced evidence |
+| **Run events** | Check event schema/sequence and derive run, stage, agent, human-wait, verification, retry, and final-disposition facts when paired events exist | State drift and unavailable timing |
 | **Config gating** | Was `00-config-resolved.md` present, and does its shape match which builders actually ran? | A backend-only project that still spawned frontend-builder |
 | **Cost vs. complexity** | Artifact word count ÷ (files changed + acceptance-criterion count) | An outlier run relative to this project's own history |
 | **Retry productivity** | Per loop point, did the criteria met actually grow between iterations? | A loop spinning without changing which criteria pass |
 | **Landed vs. claimed** | Every file a builder summary claims changed — does `git status`/`git diff --stat` agree? | A summary describing work that isn't on disk |
 
-The first six directly re-check the retrospective's own named defects (negative-control requirement, production-reachability, and the mechanical AC roll-up rule — all shipped as agent behavior in `v0.9.0`–`v0.12.0`). `run-feedback` doesn't duplicate those gates; it checks whether they actually fired this run, the same way a smoke test checks that a deployed feature flag is actually on.
+The scorecard keeps mechanical gate and evidence-integrity checks, then adds explicit outcome and timing measurements. It doesn't replace the validator's gates; it reports whether the evidence and state artifacts needed to inspect them are present.
+
+## Versioned events and scorecard
+
+New runs use the append-only [`run-events.jsonl` contract](run-event-contract.md) for stage and loop transitions, agent invocation boundaries, human checkpoint waits/resolutions, verification outcomes, and run completion. It records timestamps at the transition and uses a per-run sequence for ordering. The scorecard's time-to-PR-ready ends at `handoff_prepared`, before the scorecard itself runs; human wait, agent invocation elapsed time, stage duration, verification duration, retries, and final disposition remain separate measurements.
+
+The handoff scorecard counts final criterion outcomes (`PASS`, `PARTIAL`, `FAIL`, `UNCOVERED`, `PENDING`, and `NOT_APPLICABLE`) separately from accepted-gap IDs, evidence-marker scans, and evidence-source counts. A marker-free report is not evidence that every criterion passed. Evidence identifies mocks, local infrastructure, platform previews, or live integrations; missing external environments remain pending/partial and secret values are never recorded.
+
+Older `loop-state.jsonl` and differently shaped reports are legacy inputs. They remain unchanged and readable; explicit one-row-per-criterion verdicts in an older validator report may still be counted and labeled `legacy_report`. The analyzer reports unavailable fields rather than rejecting the run, inventing timestamps, or treating missing evidence as a pass. A run resumed from legacy state captures only forward events, not a fabricated complete history.
+
+New timing and state fields follow the [Run Event Contract](run-event-contract.md). Agent invocation elapsed time is reported separately from human checkpoint wait; parallel invocations may overlap and are not CPU-time measurements. Each scorecard reports its tier, project shape, execution mode, and history coverage so unlike runs are not presented as one baseline.
 
 ## Output contract: Part A and Part B
 
 The agent writes one file, `<state-dir>/08-feedback.md`, in two parts with different audiences and different constraints.
 
-**Part A — the run scorecard**, capped at roughly 600 words. This is a net token add to every run it touches — it replaces nothing today — so the cap is deliberate: one row per check, a computed result (a number, a list, or PASS/FAIL), and at most one sentence of context where the result needs it. No narrative retrospective. The scorecard closes with the run's own cost-vs-complexity ratio and, when prior inbox entries exist for this project, their median — so a human can see "typical" vs. "outlier" without the agent editorializing about which one this run is.
+**Part A — the run scorecard**, capped at roughly 600 words: one row per check, a computed result or N/A, and at most one sentence of context. No narrative retrospective. Criterion outcome counts, evidence-marker checks, and evidence-source counts are separate. Legacy or incomplete logs remain readable and are labeled `legacy`, `forward_only`, or unavailable; the agent does not infer missing events or reject the run. A one-run scorecard is sample size `n=1`, not a longitudinal baseline.
 
 **Part B — hub change proposals**, zero or more entries in a fixed `F-00N` format: severity, target file and version, the exact mechanical evidence (a `grep` result, a diff, a count — not a paraphrase), a recurrence count, the proposed change, and a mandatory **Counter-argument** field. An entry without a populated counter-argument is not written at all.
 

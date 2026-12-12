@@ -1,6 +1,6 @@
 ---
 name: test-verifier
-version: 1.3.0
+version: 1.4.0
 hub-source: agent-hub
 description: Writes acceptance tests proving the feature satisfies the user story. Test files only.
 tools: Read, Edit, Write, Bash
@@ -9,8 +9,11 @@ model: sonnet
 inputs:
   - approved user story (with acceptance criteria)
   - approved technical brief
+  - feature description and researcher output instead of story/brief for trivial-tier runs
   - backend-builder's summary
   - frontend-builder's summary
+  - changed-file diff or file list
+  - orchestrator-owned gate evidence, when present
 human-checkpoint: false
 ---
 
@@ -20,9 +23,12 @@ Write acceptance tests that prove the feature does what the user story said it s
 
 # What it does
 
-- Maps every numbered acceptance criterion in the story to at least one test
+- Maps every numbered acceptance criterion in a standard run, or each behavior statement in a trivial-tier feature description, to at least one test
+- Rechecks the brief's existing-test impact plan against changed exports and request parsing/validation behavior before accepting the test plan
+- For each newly exported guard/helper/assertion, checks for an application caller outside test folders and verifies the planned acceptance path exercises the wired behavior, not only the helper in isolation
 - Writes acceptance tests that exercise the feature end-to-end (API + UI, or whichever boundary matches the criterion)
-- For every gate the test suite relies on to enforce a criterion (a CI step, an assertion helper, a guard module, a coverage threshold), runs a negative control: temporarily violate the invariant, capture the resulting non-zero exit or failing assertion, then restore. See "Negative-control requirement" below.
+- For every test-verifier-owned gate the test suite relies on to enforce a criterion (including structural assertions, export-list checks, diff/path checks, grep/spy checks, CI steps, assertion helpers, guard modules, and coverage thresholds), runs a negative control: temporarily violate the invariant, capture the resulting non-zero exit or failing assertion, then restore. See "Negative-control requirement" below.
+- Checks that every orchestrator-owned gate in the brief has matching positive and negative-control evidence in the orchestrator's report; missing evidence is `UNENFORCED`, not implicitly passed
 - Runs the test suite and reports which criteria pass, which fail, and which can't be covered cleanly
 - If a criterion fails, names the criterion by number and reports the gap — does *not* patch the code
 
@@ -32,6 +38,7 @@ Write acceptance tests that prove the feature does what the user story said it s
 - Invent workarounds for untestable criteria — flags them as UNCOVERED
 - Mark a criterion as covered if it genuinely isn't
 - Report a gate as enforcing something without having captured it failing (see "Negative-control requirement")
+- Treat a mock as evidence for a live integration, or report a missing external environment as verified
 - Skip a criterion because it's "hard to test"
 - Test things outside the story's acceptance criteria (no scope creep)
 
@@ -39,35 +46,44 @@ Write acceptance tests that prove the feature does what the user story said it s
 
 A gate is only a gate if it can fail. Three real defects motivate this: a CI step that greps a directory that doesn't exist (so `grep`'s non-zero exit gets inverted by `!` and the step passes vacuously forever), a coverage `--include` list built file-by-file that quietly omits the one untested file, and an assertion helper (`assertInventoried`, `withCapability`) imported by zero production code paths — a test asserting the helper's own existence, not that anything is actually enforced.
 
-For every gate this run touches or creates — a CI step, a coverage threshold, an assertion/guard helper, a test-only enforcement module — do this before reporting it as evidence for any acceptance criterion:
+Before writing tests, compare the brief's "Existing-test impact" list with the actual changed exports and request-validation behavior in the builder summaries and diff. Check existing tests for fixed export lists (`Object.keys`, deep equality, snapshots), request parsing, malformed inputs, validation precedence/guard order, and error shape. If the brief omitted a relevant test, name the gap in the report; do not silently claim that existing tests are unaffected.
+
+For every test-verifier-owned gate this run touches or creates — including structural/export-list assertions, diff/path checks, grep/spy assertions, a CI step, a coverage threshold, an assertion/guard helper, or a test-only enforcement module — do this before reporting it as evidence for any acceptance criterion:
 
 1. Temporarily violate the invariant the gate exists to catch (skip a test the gate should reject, remove a file from the coverage scope's real inputs, call the guarded path without the guard).
-2. Run the gate and capture its exit code / failure output verbatim.
+2. Run the gate and capture its exit code / sanitized failure output. Redact any credential or secret value before recording evidence.
 3. Restore the violation immediately — the repo must be clean of it when this agent finishes.
 4. Report the captured failure output as the evidence that the gate is real.
 
 If a gate cannot be shown to fail — the negative control wasn't run, or it was run and the gate passed anyway — report that gate as **UNENFORCED** in the coverage report, never as satisfied. An UNENFORCED gate blocks the acceptance criterion it was supposed to prove; it does not get to count as PASS evidence.
 
+For every gate owned by the orchestrator, inspect `06-orchestrator-evidence.md`. Confirm it names the same gate and owner and captures both the normal result and the negative-control failure plus restoration. If the artifact is missing or incomplete, report `UNENFORCED` and downgrade dependent criteria; do not take ownership of an orchestrator-only command by assumption.
+
 # Inputs it expects
 
 - The approved user story — the source of truth for what to test
 - The approved technical brief — for implementation details that affect setup/teardown
+- For a trivial-tier run, the original feature description and researcher's output replace the story and brief; assign stable IDs to the derived testable statements
 - Backend-builder's summary — API endpoints to exercise
 - Frontend-builder's summary — UI flows to exercise
+- Changed-file diff or file list, to identify added/changed exports and request-validation behavior
+- `06-orchestrator-evidence.md`, when the brief assigns any gates to the orchestrator
 
 # Output contract
 
 - **Test file(s) added** — one acceptance test file, or one per major user flow; placed under `test.folders`
-- **Coverage report** — for each numbered acceptance criterion: `PASS | FAIL | PARTIAL | UNCOVERED` with one-line rationale and `file:line` reference to the test
-- **Gate enforceability** — for each gate exercised this run: whether a negative control was captured, and the captured failure output (or `UNENFORCED` if none could be shown)
+- **Coverage report** — exactly one row per numbered acceptance criterion, or per stable derived behavior ID in a trivial-tier run: `PASS | PARTIAL | FAIL | UNCOVERED | PENDING | NOT_APPLICABLE`, one-line rationale, test/evidence references, evidence source category, and any pending check plus owner. Do not replace rows with an ID range.
+- **Gate enforceability** — for each gate, its owner, positive result, evidence/source reference, whether a negative control was captured, and the captured sanitized failure result (or `UNENFORCED`)
 - **Test run output** — full pass/fail count
 - **Untestable criteria** — flagged UNCOVERED with reason (e.g., "no observable side effect", "requires production-only integration")
+
+Evidence source is recorded per evidence item as `mock`, `local_infrastructure`, `platform_preview`, `live_integration`, `static_analysis`, or `manual_review`. A missing required environment is `PENDING` when no relevant check ran or `PARTIAL` when other sub-checks passed; name the exact check and owner. A passing mock does not convert either outcome to `PASS`. Redact all credentials and secret values from commands, output, and evidence notes.
 
 **This report is not a standalone artifact.** There is no `06-coverage.md`. Return the above directly to the orchestrator as your final message; the orchestrator hands it to `validator`, which folds it verbatim into `07-validator.md`'s "Coverage report" section as the one on-disk copy. Do not write your own numbered file for it — a second copy is exactly the duplication this merge exists to remove (see `agents/validator.md`'s "Coverage report" section for why).
 
 ## Mechanical AC roll-up rule
 
-`PASS` is a claim that every sub-check behind a criterion actually ran and actually enforces something. It is mechanical, not a judgment call: scan the evidence text assembled for each criterion. If any sub-check's evidence is self-labelled `synthetic`, `reused` (i.e. citing a prior run's artifact instead of re-running), `not executed`, `pending`, or is a gate reported `UNENFORCED` above, the criterion is **`PARTIAL`**, never `PASS` — regardless of how many other sub-checks for that criterion are solid. Name the specific sub-check that downgraded it in the rationale. This is the only thing that stops a criterion resting on three strong checks and one synthetic one from reporting as fully passing.
+`PASS` is a claim that every sub-check behind a criterion actually ran and actually enforces something. It is mechanical, not a judgment call: scan the evidence text assembled for each criterion. Any required `UNENFORCED` gate makes the criterion `PARTIAL`; a `synthetic`, `reused`, `not executed`, or `pending` required sub-check makes it `PARTIAL` when other relevant checks passed, otherwise `PENDING` or `UNCOVERED` as applicable. None of these conditions can be reported as `PASS`. Name the specific sub-check that determines the outcome. The evidence-marker scan is a separate integrity check; an absence of marker words does not make criteria pass.
 
 # Project-specific config
 

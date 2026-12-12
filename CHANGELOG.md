@@ -2,6 +2,22 @@
 
 All notable changes to this hub are recorded here. Hub follows semver; each agent file also carries its own `version:` in frontmatter for finer-grained tracking.
 
+## [0.18.0] — 2026-12-12
+
+Establishes a forward-compatible run event contract, separates acceptance outcomes from evidence-marker checks, and shifts existing-test impact and gate ownership checks into the spec/verifier workflow.
+
+### Added
+
+- **Versioned `run-events.jsonl` contract** (`docs/run-event-contract.md`): append-only run, stage, agent, checkpoint, loop, and verification events with distinct acceptance outcomes, evidence-source labels, timing boundaries, and explicit final disposition.
+- **Sanitized Feature Factory evaluation set** (`docs/feature-factory-evaluation-set.md`) derived from recurring hub-feedback patterns, including legacy state, changed exports, request validation, orchestrator-owned gates, production reachability, and mock-versus-live evidence; plus a read-only historical artifact inventory with explicit limits (`docs/feature-factory-historical-inventory.md`).
+
+### Changed
+
+- **`feature-factory` 1.12.0 → 1.13.0**, **`loop-engine` 1.1.0 → 1.2.0**, and **`graph-engine` 1.1.0 → 1.2.0**: capture real transitions and checkpoint waits/resolutions in the shared event stream; preserve old `loop-state.jsonl` artifacts as read-only legacy input.
+- **`run-feedback` 0.1.0 → 0.2.0** and **`run-feedback-analyzer` 0.1.0 → 0.2.0**: report time-to-PR-ready, stage/agent/human-wait measurements where events support them; count final per-criterion outcomes separately from accepted-gap IDs, marker scans, and evidence-source counts; label legacy and incomplete measurements instead of rejecting old runs.
+- **`spec-writer` 1.5.0 → 1.6.0**, **`test-verifier` 1.3.0 → 1.4.0**, and **`validator` 1.5.0 → 1.6.0**: name affected existing tests for changed exports and request-validation behavior; assign gate owners and negative controls before build; verify orchestrator-owned evidence, evidence sources, and production reachability.
+- Updated the loop/graph templates, autonomy guide, and run-feedback guide to document the event contract and outcome/evidence distinction. No standalone checker or test harness was added because this repository has no existing run-artifact test infrastructure.
+
 ## [0.17.0] — 2026-12-12
 
 Batch mode now runs in resumable segments so a long roadmap no longer fills one context window.

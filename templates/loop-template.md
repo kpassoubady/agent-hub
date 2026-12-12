@@ -87,12 +87,12 @@ When a limit hits, do not push past it. Stop and surface the question to the use
 All intermediate outputs persist under `<state-dir>`:
 
 ```
-loop-state.jsonl         (iteration log — managed by loop-engine)
+run-events.jsonl         (versioned run/loop event log — managed by loop-engine)
 <step-1-output>.md
 <step-2-output>.md
 ```
 
-This lets the loop resume cleanly if the session is interrupted. On resume: read `loop-state.jsonl`, identify the last completed phase, continue from there.
+This lets the loop resume cleanly if the session is interrupted. On resume: read `run-events.jsonl`, identify the last completed phase, and continue from there. Treat any older `loop-state.jsonl` as read-only legacy input; do not rewrite it or synthesize missing events.
 
 ## Learning directory (optional)
 

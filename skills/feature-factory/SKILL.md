@@ -1,6 +1,6 @@
 ---
 name: feature-factory
-version: 1.12.0
+version: 1.13.0
 hub-source: agent-hub
 description: Orchestrates the 7-agent factory chain to build a feature from idea to validated implementation, with three human checkpoints that a configurable autonomy level (`supervised`/`guided`/`autonomous`) can auto-approve when mechanical conditions hold, a batch mode that runs a roadmap on one approval in resumable segments of `--limit N` features (default 3, set per project with `workflow.batch-limit`), a blocking config gate, an environment preflight, mechanical gate/AC enforcement, a trivial-tier fast path for small features, and an automatic mechanical run-feedback scorecard at hand-off.
 ---
@@ -21,6 +21,16 @@ The user invoked `/feature-factory <feature description>` (or asked to "build fe
 - Exploratory work where the goal isn't yet a concrete feature
 
 ## The chain
+
+### Run event capture
+
+For every run, append events to `run-events.jsonl` using the [Run Event Contract](../../docs/run-event-contract.md). On a fresh run, emit `run_started` with `history_coverage: complete` and start the `config` stage before reading the config; on resume, append `run_resumed` with `complete` only if the existing event history covers the whole run, otherwise `forward_only`. Append `stage_started` immediately before each stage begins and `stage_completed` as soon as it ends; for an ineligible or fast-pathed stage, record `SKIPPED` and its reason without inventing a start. Stage IDs are `run`, `config`, `preflight`, `research`, `complexity`, `story`, `spec`, `build`, `test-verification`, `validation`, `feedback`, `handoff`, and `batch-control` (batch runs only).
+
+Record each actual agent invocation with `agent_started` / `agent_completed` and a unique `invocation_id` (including each parallel builder and retry). Before showing a checkpoint that waits for the user, append `checkpoint_wait_started`; immediately after the response, append `checkpoint_resolved`. Auto-approval records `auto_approved` without a wait event. A request for changes resolves that checkpoint attempt as `changes_requested`; the later approval is a separate resolution. Record loop phases and iterations per the loop-engine contract, not as ad-hoc phase/result strings.
+
+After Step 0 has resolved configuration and Step 1.5 has resolved the tier, append `run_metadata_recorded` with project shape, tier, and `one_off` or `batch` execution mode. At Step 5, record the test-verifier's criterion outcomes and evidence references; at Step 6, append the final validation snapshot and make `07-validator.md` reflect it. Immediately after validation, append `handoff_prepared` with the final disposition and `final_verification_seq`; this marks the time-to-PR-ready boundary before the scorecard runs. Step 7 then records the `feedback` stage and invokes run-feedback, followed by the `handoff` stage. Append `run_completed` after the summary is presented, pointing to the same validation event (or `null` if verification never ran). Do not emit a completion event while a stage, agent invocation, or human wait remains active.
+
+Events describe transitions that just happened. Never reconstruct a timeline from artifact presence or write events retroactively. On resume, read existing events first; if only legacy files exist, preserve them and start a `forward_only` event history as described in the contract.
 
 ### Step 0 — Config gate (blocking)
 
@@ -275,39 +285,50 @@ The placeholder is one line naming the rule that caused the skip, so downstream 
 - `05-frontend-summary.md`: *"SKIPPED — brief marks Frontend changes: None (03-spec.md)"*
 
 ### Step 5 — Verify
-Spawn `test-verifier`. Inputs: approved story + approved brief + both builder summaries.
+Before spawning `test-verifier`, read the brief's gate-owner plan. Run every orchestrator-owned gate, including its specified negative control, and save sanitized results to `06-orchestrator-evidence.md`. A gate with no captured control is `UNENFORCED`; if a control cannot be safely or meaningfully run, record that limitation rather than claiming it passed. Do not include secret values or raw secret-bearing output.
+
+Spawn `test-verifier`. Inputs: approved story + approved brief + both builder summaries + changed-file diff or file list + `06-orchestrator-evidence.md` when present. For a trivial-tier run, use the feature description and researcher's output in place of the story and brief; the verifier still identifies existing-test impact and gate owners from those inputs.
 Its report (test files added, per-criterion coverage verdicts, gate-enforceability results, test run output) is **not** saved to its own file — hold it in context and hand it to `validator` in Step 6, which folds it into `07-validator.md`. There is no `06-coverage.md`; see `agents/test-verifier.md`'s "Output contract" and `agents/validator.md`'s "Coverage report" for why the merge happened.
 
-Every gate `test-verifier` relies on for a `PASS` (CI step, coverage threshold, assertion/guard helper) must carry a captured negative-control result per `agents/test-verifier.md`'s "Negative-control requirement." A gate with no negative control on record is `UNENFORCED`, not evidence — the orchestrator does not accept a `PASS` that rests on one (see the mechanical roll-up rule below).
+Every gate relied on for a `PASS` must have an explicit owner in the brief and a captured negative-control result: `test-verifier` records controls for its gates; the orchestrator records controls for its own gates in `06-orchestrator-evidence.md`. A gate with no control is `UNENFORCED`, not evidence. When the verifier returns, append a `verification_completed` event with one outcome per criterion and sanitized evidence references before starting Step 6.
 
 For each criterion result:
 - `PASS`: continue
 - `PARTIAL`: treat like `FAIL` for loop-control purposes — the specific sub-check named in the rationale needs a real fix (a synthetic/reused/not-executed check made real, or an `UNENFORCED` gate proven to fail), not a re-run that just relabels the same evidence.
 - `FAIL`: identify whether the failing behaviour is backend or frontend. Loop back to the appropriate builder with the specific failing criterion. Re-run test-verifier after the fix.
 - `UNCOVERED`: flag for the validator to decide severity.
+- `PENDING`: name the exact unavailable check and owner, do not retry it as if it had failed, and carry it to validation. Continue unrelated local checks; never report it as verified.
+- `NOT_APPLICABLE`: retain the explicit reason in the criterion row.
 
 Max 3 fix attempts per failing or PARTIAL criterion. If still not PASS, pause and ask the user (likely the brief is wrong).
+
+Record evidence source separately from outcome: `mock`, `local_infrastructure`, `platform_preview`, `live_integration`, `static_analysis`, or `manual_review`. If a required external environment is unavailable, record the named pending check and owner; mocks do not establish live or preview verification. A missing environment leaves the criterion `PENDING` or `PARTIAL`, not `PASS`. Never record credential or secret values.
 
 #### Mechanical AC roll-up rule
 
 `PASS` on an acceptance criterion is a claim that every sub-check behind it actually ran and actually enforces something — this is checked mechanically, not by vibes. **If any sub-check's evidence is self-labelled `synthetic`, `reused`, `not executed`, or `pending`, or cites a gate reported `UNENFORCED`, the criterion is `PARTIAL`, never `PASS`** — regardless of how many other sub-checks for that criterion are solid, and regardless of what label test-verifier's report or `07-validator.md` originally attached to it. The orchestrator does not pass a `PARTIAL` criterion through to Checkpoint 3 as if it were a `PASS`; it stays visible as open work until fixed or the user explicitly accepts it as a known gap.
 
 ### Step 6 — Validate
-Spawn `validator`. Inputs: story + brief + both builder summaries + test-verifier's coverage report from Step 5.
+Spawn `validator`. Inputs: story + brief + both builder summaries + changed-file diff or file list + test-verifier's coverage report from Step 5 + orchestrator-owned gate evidence when present.
 Save to `07-validator.md` — this is now the single file holding both the coverage report and the gap analysis (see `agents/validator.md`'s "Output contract").
 
-`validator` re-derives each criterion's verdict from the evidence text rather than trusting test-verifier's label (see `agents/validator.md`'s "Mechanical AC roll-up rule") and files a Critical finding for any gate cited as evidence with no negative control on record. Treat those Critical findings the same as any other:
+`validator` re-derives each criterion's verdict from the evidence text rather than trusting test-verifier's label (see `agents/validator.md`'s "Mechanical AC roll-up rule"), checks the gate-owner plan and evidence, and files a Critical finding for any gate cited as evidence with no negative control on record. Preserve one row per criterion, with its outcome, evidence references/source categories, and any pending check/owner; do not replace rows with ranges. After the final validator result, append a `verification_completed` event with the same outcomes; `handoff_prepared` and `run_completed` both point to that event. Treat findings the same as any other:
 
 Handle findings:
 - **Critical**: loop back to the appropriate builder. Re-run validator after the fix. Repeat until no Critical findings remain.
-- **Important**: present to user. Ask: fix now (loop) or accept (continue)? At `guided`/`autonomous`: run one automatic fix round (counts against the validator loop limit); anything still open is listed in the Checkpoint 3 summary rather than blocking.
+- **Important**: present to user. Ask: fix now (loop) or accept (continue, where the existing workflow permits)? If a gap is accepted, resolve that checkpoint as `accepted_with_gaps` and list the criterion IDs; keep their outcomes `PARTIAL`/`PENDING`/`FAIL` as actually verified. Hard stops remain hard stops. At `guided`/`autonomous`: run one automatic fix round (counts against the validator loop limit); anything still open is listed in the Checkpoint 3 summary rather than blocking.
 - **Minor**: report only. User reviews at the final checkpoint.
 
 ### Step 7 — Hand off
 
-Before presenting Checkpoint 3, invoke the [run-feedback skill](../run-feedback/SKILL.md) against this feature's state directory. It writes `08-feedback.md` (mechanical checks only — gate enforceability, orphan code, duplication ratio, state-file honesty, and the rest of its check table) and, when the hub is present locally, files any hub-actionable finding to its feedback inbox. Fold its ~600-word Part A scorecard into the Checkpoint 3 summary below as one more section — do not present it as a separate checkpoint, and do not let the chain block on anything it finds (that's `validator`'s job, already done in Step 6).
+Before presenting Checkpoint 3, invoke the [run-feedback skill](../run-feedback/SKILL.md) against this feature's state directory. It writes `08-feedback.md` (mechanical checks only — event-log integrity, timing, acceptance outcomes, evidence markers/sources, gate enforceability, and the rest of its check table) and, when the hub is present locally, files any hub-actionable finding to its feedback inbox. Fold its ~600-word Part A scorecard into the Checkpoint 3 summary below as one more section — do not present it as a separate checkpoint, and do not let the chain block on anything it finds (that's `validator`'s job, already done in Step 6).
+
+The scorecard reports time-to-PR-ready, agent invocation time, human wait, stage/verification durations, retry counts, and final disposition only when the event stream supports them. It separately reports the final per-criterion outcome counts and evidence-marker scan. A clean marker scan is never an acceptance result. Legacy or incomplete history is labeled as such rather than treated as a failed run or a complete baseline.
+
+Set `PR_READY` only when all in-scope criteria are `PASS` and required gates are enforced; use `HANDOFF_WITH_ACCEPTED_GAPS` only after the explicit human resolution; otherwise a completed handoff with unresolved or failed work is `NOT_READY`.
 
 **🛑 CHECKPOINT 3 — Summarize for the user:**
+- Final disposition: `PR_READY`, `HANDOFF_WITH_ACCEPTED_GAPS`, `NOT_READY`, or `STOPPED`
 - If any decision was auto-approved: an **Auto-approved decisions** section first, built from `00-approvals.md` (checkpoint, level, risk triggers present)
 - What was built (one paragraph)
 - Files changed (count + folder breakdown)
@@ -464,7 +485,7 @@ This is a `loop-back` edge inside the Step 4 graph node (see "Graph integration"
 
 ### State integration
 
-Each loop point writes its iteration log to `loop-state.jsonl` within the feature's state directory (`<project>/.claude/feature-factory/<feature-slug>/`). This sits alongside the existing numbered output files (`01-research.md`, `02-story.md`, etc.) and enables resume on session interruption — **but only if each entry is written the moment that iteration's VERIFY result is known, not batched at the end of the run.** A real run's `loop-state.jsonl` had six iterations (spec approval, reconciliation, three test-verification rounds, a coverage fix) sharing one timestamp; a crash during that run would have left the retry history unrecoverable, defeating the reason the file exists. Per loop-engine's "State tracking" section (`skills/loop-engine/SKILL.md`), the orchestrator appends the entry for a loop point as soon as that point's iteration converges, fails, or pauses — before moving on to the next step — never after Step 7's hand-off as a retroactive summary.
+The `run-events.jsonl` stream records loop phase starts/completions and checkpoint waits/resolutions at the time they happen, with one sequence shared across the run. Append each event before advancing to the next phase or stage. Do not infer past events from files. Compatibility and the read-only treatment of `loop-state.jsonl` are defined in [Run Event Contract](../../docs/run-event-contract.md).
 
 The escalating context strategy from the "Retry strategy" section above maps directly to the loop engine's standard escalation: attempt 1 full context, attempt 2 narrow, attempt 3 root-cause, attempt 4+ stop.
 
@@ -530,6 +551,7 @@ All intermediate outputs persist under `<project>/.claude/feature-factory/<featu
 ```
 00-approvals.md        (one row per checkpoint decision — human or auto — appended as it happens; see autonomy guide §4)
 00-config-resolved.md   (Step 0 gate output — the binding config for every later agent; carries `tier: trivial|standard` after Step 1.5)
+run-events.jsonl        (versioned append-only run, stage, agent, checkpoint, loop, and verification events)
 01-research.md          (includes the Suggested complexity tier field read at Step 1.5)
 02-story.md          (with STATUS: APPROVED or AUTO-APPROVED once approved — absent for a trivial-tier run unless it later escalates)
 03-spec.md           (with STATUS: APPROVED or AUTO-APPROVED once approved; includes API contract confidence — absent for a trivial-tier run unless it later escalates)
@@ -537,11 +559,12 @@ All intermediate outputs persist under `<project>/.claude/feature-factory/<featu
 04b-contract-check.md   (only in parallel mode)
 05-frontend-summary.md
 05-frontend-feedback.md  (only in sequential mode, if there was a mismatch)
+06-orchestrator-evidence.md (only when the orchestrator owns verification gates; sanitized positive and negative-control evidence)
 07-validator.md       (test-verifier's coverage report + validator's findings — no separate 06-coverage.md; see Step 5/6)
 08-feedback.md        (run-feedback's mechanical scorecard + hub change proposals — see Step 7)
 ```
 
-There is no `graph-state.json`. Step 4's node status and fan-in result live in this same listing — `04-backend-summary.md` present means backend-builder finished, `04b-contract-check.md` present (and its verdict) is the fan-in result — per graph-engine's "State tracking" section (`skills/graph-engine/SKILL.md`), which dropped the separate state file after it was found recording 2 of 7 nodes in one real run and, in another, contradicting the coverage report it was supposed to summarize. `loop-state.jsonl` (below) still carries the iteration-level retry detail for whichever loop point is currently retrying.
+There is no `graph-state.json`. Step 4's node status and fan-in result live in this same listing — `04-backend-summary.md` present means backend-builder finished, `04b-contract-check.md` present (and its verdict) is the fan-in result — per graph-engine's "State tracking" section (`skills/graph-engine/SKILL.md`), which dropped the separate state file after it was found recording 2 of 7 nodes in one real run and, in another, contradicting the coverage report it was supposed to summarize. `run-events.jsonl` is the canonical timeline and loop log. Existing `loop-state.jsonl` files are legacy input only; never rewrite them.
 
 This lets the chain resume cleanly if the session is interrupted. On resume: read the highest-numbered file present, identify the next step, continue from there. Because Step 5's report is no longer its own file, a resume landing between Step 5 and Step 6 has no `06-coverage.md` to pick up — re-run test-verifier and hand its report straight into validator, same as a fresh Step 5 → 6 pass. For a trivial-tier run, the absence of `02-story.md`/`03-spec.md` is expected, not a sign of interruption — check `00-config-resolved.md`'s `tier` field before assuming the chain crashed between Step 1 and Step 2.
 

@@ -35,11 +35,13 @@ These pause `guided` and `autonomous` runs. Nothing auto-approves past them.
 | H1 | Config missing (candidate needs confirming) or invalid | Step 0 gate, unchanged |
 | H2 | Open question in the researcher's §9 or the brief's "Risks and open questions" | Section non-empty and not `None` |
 | H3 | Brief's file-level change plan names a path outside the resolved `backend`/`frontend`/`test` folders and files | Path-prefix comparison against `00-config-resolved.md` |
-| H4 | Any loop limit in "Loop control" is exhausted (story/spec revisions, handoff, per-criterion test failures, validator Criticals) | Loop counters in `loop-state.jsonl` |
+| H4 | Any loop limit in "Loop control" is exhausted (story/spec revisions, handoff, per-criterion test failures, validator Criticals) | Iteration events in `run-events.jsonl`; older `loop-state.jsonl` is read-only legacy input |
 | H5 | An acceptance criterion is still `PARTIAL`, `FAIL`, or rests on an `UNENFORCED` gate after its retries | Mechanical AC roll-up rule, unchanged |
 | H6 | Dirty working tree at the start of a batch | `git status --porcelain` non-empty |
 
 The hub still never pushes or opens a PR at any level.
+
+A criterion marked `PENDING` because an external environment is unavailable is not retried as if it failed and does not block unrelated local checks. It remains pending through validation and prevents `PR_READY`; if a human explicitly accepts the gap, use `HANDOFF_WITH_ACCEPTED_GAPS` without changing the criterion outcome.
 
 ## 3. Auto-approval conditions
 

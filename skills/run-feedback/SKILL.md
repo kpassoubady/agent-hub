@@ -1,13 +1,13 @@
 ---
 name: run-feedback
-version: 0.1.0
+version: 0.2.0
 hub-source: agent-hub
 description: Runs mechanical checks against a just-completed feature-factory or adaptive-engine run and emits a scorecard plus hub change proposals, filed to the hub's feedback inbox when it's present locally.
 ---
 
 # Run Feedback
 
-Runs the `run-feedback-analyzer` agent against a chain run's own state directory, computing mechanical facts — never a self-assessed quality score — about verification theatre, duplication, state-file honesty, and cost-vs-complexity. Closes the gap the retrospective found: `learning/` directories were documented since `v0.2.0` and never once populated across 21 real runs, because capture depended on a human noticing a surprise. This skill captures automatically, at the point the human is already looking.
+Runs the `run-feedback-analyzer` agent against a chain run's own state directory, computing mechanical facts — never a self-assessed quality score — about run timing, verification outcomes/evidence, event-log integrity, and cost-vs-complexity. A versioned event stream supports future comparable measurements while legacy artifacts remain readable and explicitly incomplete.
 
 ## When to use
 
@@ -21,11 +21,11 @@ Runs the `run-feedback-analyzer` agent against a chain run's own state directory
 
 ## Mechanical only
 
-Every check `run-feedback-analyzer` runs reduces to a `grep`, a count, or a diff — never a judgment call, never the agent scoring its own chain's "quality." This is deliberate: the loop-engine's own verifier principle ("the agent that did the work is too generous grading its own output") applies one level up here too. The skill reports numbers; the human reads them and decides what, if anything, is worth escalating to a hub change. If a check can't be reduced to a command whose output is the answer, it does not belong in this skill — see `agents/run-feedback-analyzer.md`'s check table for the full list (gate enforceability, orphan code, coverage-scope bias, threshold drift, duplication ratio, AC roll-up integrity, state-file honesty, config gating, cost-vs-complexity, retry productivity, landed-vs-claimed).
+Every check `run-feedback-analyzer` runs reduces to a count, a timestamp difference, or a diff — never a judgment call, never the agent scoring its own chain's "quality." Acceptance-outcome counts come from explicit criterion verdicts; evidence-marker scans and evidence-source counts are separate. A clean keyword scan does not imply passing criteria. The skill reports numbers and labels unavailable legacy measurements rather than rejecting old runs. See `agents/run-feedback-analyzer.md` for the full check table.
 
 ## Step 1 — Locate the run
 
-Given a state directory (passed directly, or the calling skill's own `<project>/.claude/feature-factory/<feature-slug>/` / `<project>/.claude/adaptive-engine/<feature-slug>/`), confirm at minimum `07-validator.md` (or the graph-engine equivalent — whichever node ran the validator) is present. If it isn't, tell the caller which artifact is missing and stop rather than running a partial analysis silently.
+Given a state directory (passed directly, or the calling skill's own `<project>/.claude/feature-factory/<feature-slug>/` / `<project>/.claude/adaptive-engine/<feature-slug>/`), confirm at minimum `07-validator.md` (or the graph-engine equivalent — whichever node ran the validator) is present. Read `run-events.jsonl` when present and classify older `loop-state.jsonl` or differently shaped records as legacy input. If the validator artifact is missing, tell the caller which artifact is missing and stop rather than running a partial analysis silently.
 
 ## Step 2 — Run the analyzer
 
@@ -33,7 +33,7 @@ Spawn `run-feedback-analyzer`. Inputs: the state directory, the source requireme
 
 ## Step 3 — Report
 
-The agent writes `<state-dir>/08-feedback.md`. Show the caller **Part A only** — the ~600-word scorecard — inline, at whichever checkpoint invoked this skill. Do not make the human open a file to see it; that is exactly how the `learning/` directories went unread for 21 runs.
+The agent writes `<state-dir>/08-feedback.md`. Show the caller **Part A only** — the ~600-word scorecard — inline, at whichever checkpoint invoked this skill. It reports each final acceptance outcome separately from evidence-marker checks and labels timing fields unavailable when history is legacy or incomplete. Do not make the human open a file to see it.
 
 If Part B has any entries, say how many and name their `Target` files, but do not inline the full entries — those are for the inbox, not the checkpoint. Tell the caller whether an inbox entry was written (and its path), or show the fallback copy command if the hub wasn't discoverable locally (see `agents/run-feedback-analyzer.md`'s Output contract).
 

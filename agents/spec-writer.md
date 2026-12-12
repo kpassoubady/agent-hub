@@ -1,6 +1,6 @@
 ---
 name: spec-writer
-version: 1.5.0
+version: 1.6.0
 hub-source: agent-hub
 description: Turns an approved user story into a technical brief. The second human checkpoint — and the most important one.
 tools: Read, Grep, Glob
@@ -10,6 +10,7 @@ inputs:
   - approved user story
   - researcher findings
   - project CLAUDE.md
+  - resolved project config, when provided
 human-checkpoint: true
 ---
 
@@ -27,10 +28,14 @@ Produces one document with these sections, in order:
 4. **Process / background flow** — sequence diagram or numbered steps for any non-trivial flow.
 5. **API changes** — endpoints, request shapes, response shapes, status codes, error shapes. `None` if API-untouched.
 6. **Frontend changes** — components, pages, hooks, state. `None` for backend-only or API-only features.
-7. **Tests required** — success paths, failure paths, edge cases — each entry cites the acceptance criterion number(s) it covers by reference (`02-story.md:AC3`), not by re-quoting the criterion's text.
-8. **Risks and open questions** — anything that could go wrong, anything genuinely unclear.
-9. **File-level change plan** — every file that will be added, edited, or removed, each with a one-line justification.
-10. **Risk triggers** — exactly one line, last in the brief, in this form: `Risk triggers: migration=yes|no, new-dependency=yes|no, auth-security=yes|no, breaking-contract=yes|no, tenant-isolation=yes|no, secrets=yes|no, environment-missing=yes|no`. Mark `yes` whenever the brief's own sections say so (a migration in Data model changes, a package not in the manifest, a changed auth/permission path, a changed or removed existing API field, tenant-scoped data touched, a secret or credential handled, a tool the preflight reported absent). The orchestrator uses this line — plus its own grep/path checks — to decide whether a checkpoint may auto-approve at `guided`/`autonomous` autonomy (see `docs/autonomy-guide.md`); an omitted line forces a human checkpoint, and a wrong `no` is the failure this line exists to expose, so when unsure mark `yes`.
+7. **Tests required and existing-test impact** — success paths, failure paths, edge cases, and existing regression tests affected by this feature. Each entry cites acceptance criterion number(s) by reference (`02-story.md:AC3`), not by re-quoting the criterion's text.
+   - For every changed exported API/module, search existing tests for export-list snapshots, `Object.keys(...)`, deep equality, mocks, and module-boundary assertions. Name each affected test and whether it must change or should remain unchanged, with a brief reason.
+   - For changed request parsing, validation, or guard order, identify existing tests for malformed input, validation precedence, authorization/guard ordering, and error shape. Name the affected test files/cases and the behavior that must remain stable or intentionally change.
+   - Do not claim a test remains unchanged without identifying the search performed and its result. Put planned existing-test edits in the file-level change plan.
+8. **Verification gates and ownership** — one row for every gate relied on by an acceptance criterion, including test commands, structural assertions, coverage thresholds, project build/typecheck/lint commands, and gates run by the orchestrator. Each row names the criterion, owner (`test-verifier` or `orchestrator`), positive check and expected result, evidence artifact/reference and source category, a negative control with its expected failure, and any environment dependency with a pending-check owner. For a new guard/helper/assertion, include how production reachability will be shown. A gate without an owner or negative control cannot support `PASS`.
+9. **Risks and open questions** — anything that could go wrong, anything genuinely unclear, and unavailable external environments that leave a criterion `PENDING` or `PARTIAL`.
+10. **File-level change plan** — every file that will be added, edited, or removed, each with a one-line justification.
+11. **Risk triggers** — exactly one line, last in the brief, in this form: `Risk triggers: migration=yes|no, new-dependency=yes|no, auth-security=yes|no, breaking-contract=yes|no, tenant-isolation=yes|no, secrets=yes|no, environment-missing=yes|no`. Mark `yes` whenever the brief's own sections say so (a migration in Data model changes, a package not in the manifest, a changed auth/permission path, a changed or removed existing API field, tenant-scoped data touched, a secret or credential handled, a tool the preflight reported absent). The orchestrator uses this line — plus its own grep/path checks — to decide whether a checkpoint may auto-approve at `guided`/`autonomous` autonomy (see `docs/autonomy-guide.md`); an omitted line forces a human checkpoint, and a wrong `no` is the failure this line exists to expose, so when unsure mark `yes`.
 
 # What it cannot do
 
@@ -47,10 +52,11 @@ Produces one document with these sections, in order:
 - The approved user story with all acceptance criteria
 - Researcher's findings — patterns, similar features, risks, blast radius
 - Project CLAUDE.md — stack, commands, architecture rules, don't-do list
+- Resolved project config, when provided, for test folders and configured verification commands
 
 # Output contract
 
-Every acceptance criterion in the story maps to at least one test entry. Every file in the file-level change plan has a one-line justification (why this file changes). Open questions block forward progress — the chain does not advance until they are answered.
+Every acceptance criterion in the story maps to at least one test entry. Existing tests affected by changed exports or request-validation behavior are named and classified; they are not casually labeled unchanged. Every verification gate has an owner, positive evidence plan, and negative control, including orchestrator-owned gates. Every file in the file-level change plan has a one-line justification (why this file changes). Open questions block forward progress — the chain does not advance until they are answered.
 
 **Cite, don't restate.** `02-story.md` is the one place acceptance criteria are written out in full. Every reference to a criterion elsewhere in this brief — Tests required, Risks and open questions, anywhere — is a citation (`AC3`, or `02-story.md:AC3`), never a re-quote of the criterion's text. The retrospective evidence for this rule: the same 7 acceptance criteria appeared four times across `02-story.md` and two sections of `03-spec.md` in one real run, and the copies drifted from each other by the time the brief was approved. A citation cannot drift; a restatement can.
 

@@ -90,7 +90,7 @@ graph-state.json         (node status + fan-in result — managed by graph-engin
 <node-2b-output>.md
 ```
 
-Each node that runs its own retry loop internally also writes `loop-state.jsonl` under its own step directory.
+Each node that runs its own retry loop internally appends its loop-phase events to the run's shared `run-events.jsonl`, using a distinct `loop_point`/node identifier. Do not create a second log per node.
 
 ## Failure modes
 
