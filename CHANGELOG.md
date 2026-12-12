@@ -2,6 +2,21 @@
 
 All notable changes to this hub are recorded here. Hub follows semver; each agent file also carries its own `version:` in frontmatter for finer-grained tracking.
 
+## [0.19.0] — 2026-12-12
+
+Adds opt-in fast/slow test tiers and narrows repeated verification work while keeping criterion-level evidence explicit.
+
+### Added
+
+- **Paired `test.fast-command` / `test.slow-command` config keys** (both optional, both required together when used). Feature Factory runs the fast suite every verification pass and selects slow tests from the approved feature impact plan; with tiers enabled, `test.command` is configured as the complete suite for CI/release checks. The config gate validates command resolution and rejects a half-configured pair.
+- **`docs/test-tiering-guide.md`** with tier-selection rules, pytest and Playwright examples, rollout checks, and a BookBuilder reference; added fast/slow routing cases to the internal Feature Factory evaluation set.
+
+### Changed
+
+- **`feature-factory` 1.13.0 → 1.14.0**, **`test-verifier` 1.4.0 → 1.5.0**, **`spec-writer` 1.6.0 → 1.7.0**, **`validator` 1.6.0 → 1.7.0**, and **`backend-builder` / `frontend-builder` 1.2.0 → 1.3.0**: the brief maps test coverage to tiers; builders run focused changed-scope tests and defer duplicate broad suite commands to one post-build verifier run; the verifier runs only relevant slow coverage, profiles durations from the same test invocation, and uses focused negative controls. It cites adequate existing tests instead of duplicating them, and fix passes carry forward unchanged same-run evidence (`CARRIED_FORWARD_SAME_RUN`) only when the verifier names its dependencies and the validator confirms the changed paths do not affect it; both agents' roll-up rules accept that label, and the word `reused` stays reserved for the stale-artifact evidence marker. The spec-writer and validator use bounded, evidence-driven searches instead of rereading whole test/source trees.
+- **`loop-engine` 1.2.0 → 1.3.0**: the run event contract records a suite skipped for an out-of-scope change as `NOT_RUN`, and adds an optional `carried_from` evidence field (the earlier pass's `verification_id`) for `CARRIED_FORWARD_SAME_RUN` evidence. `schema_version` stays `1.0.0` because the field is optional and additive; readers that ignore it are unaffected.
+- Updated the resolved-config contract, detector comments, README, and config-gate guide. Projects without the tier pair retain the existing `test.command` verification path.
+
 ## [0.18.0] — 2026-12-12
 
 Establishes a forward-compatible run event contract, separates acceptance outcomes from evidence-marker checks, and shifts existing-test impact and gate ownership checks into the spec/verifier workflow.

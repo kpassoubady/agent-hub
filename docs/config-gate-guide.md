@@ -71,7 +71,9 @@ builders eligible: backend-builder, frontend-builder
 backend.folders: src/app/api, src/lib
 frontend.folders: src/components, public
 frontend.files: src/app/page.tsx, src/app/layout.tsx
-test.command: pnpm test:e2e
+test.command: pnpm test
+test.fast-command: pnpm test:fast  # optional; must be paired with slow-command
+test.slow-command: pnpm test:slow
 backend.test-command: pnpm test
 build.parallel-builders: auto
 ```
@@ -99,7 +101,8 @@ The gate checks all of the following and reports every failure at once, each wit
 |---|---|
 | Folders exist | a path in `backend.folders` / `frontend.folders` / `test.folders` is not a directory |
 | Files exist | a path in the optional `backend.files` / `frontend.files` is not a file |
-| Commands resolve | a `test-command`, `typecheck-command`, `lint-command`, or `test.command` names a script or binary that does not exist |
+| Commands resolve | a `test-command`, `typecheck-command`, `lint-command`, `test.command`, `test.fast-command`, or `test.slow-command` names a script or binary that does not exist |
+| Test tiers are paired | exactly one of `test.fast-command` / `test.slow-command` is set |
 | **Scopes do not overlap** | a `backend.folders` entry is inside a `frontend.folders` entry, or vice versa |
 | Files respect the other scope | a `frontend.files` entry sits inside a `backend.folders` entry, or vice versa |
 | Shape is known | `project.shape` is not one of the four valid values |
@@ -109,6 +112,8 @@ The gate checks all of the following and reports every failure at once, each wit
 | Batch limit is known | `workflow.batch-limit` is set to something other than a positive integer or `all` |
 
 Note what is *not* on this list: the gate does not run your test suite. It checks that the command **exists**, not that it passes. Verifying behaviour is the test-verifier's job.
+
+When both tier commands exist, `test.command` remains the full-suite command; the verifier runs fast tests every pass and selects slow tests from the feature's test-impact plan. See [Test tiering](test-tiering-guide.md) for how to classify and route tests.
 
 ---
 

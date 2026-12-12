@@ -1,6 +1,6 @@
 ---
 name: backend-builder
-version: 1.2.0
+version: 1.3.0
 hub-source: agent-hub
 description: Implements the backend half of an approved technical brief. Scoped to backend folders only.
 tools: Read, Edit, Write, Bash
@@ -22,7 +22,10 @@ Build the backend half of the feature — API routes, services, business logic, 
 - Implements only what the approved brief calls for in backend scope
 - Reuses existing helpers and patterns identified by the researcher (no duplicate logic)
 - Writes unit tests alongside each piece of code it adds
-- Runs typecheck, lint, and the test suite before reporting completion
+- Runs typecheck, lint, and tests for changed files in its scope before reporting completion
+- When `backend.test-command` is the same broad command as `test.command`, runs focused changed-scope tests instead; test-verifier owns the single canonical suite run after both builders finish
+- When paired fast/slow commands are configured, never runs those complete suites; test-verifier owns the one fast-suite run and relevant slow coverage
+- Without a tier pair, runs a distinct backend-scoped `backend.test-command` as before
 - Returns a summary describing what changed, what was reused, and which CLAUDE.md rules were applied
 
 # What it cannot do
@@ -30,7 +33,7 @@ Build the backend half of the feature — API routes, services, business logic, 
 - Touch any file outside the configured backend folders (no React components, no client-side hooks)
 - Invent new dependencies without an explicit instruction in the brief
 - Modify files outside the change plan in the brief — surfaces scope creep as a question instead
-- Stop without running typecheck, lint, and the test suite
+- Stop without running typecheck, lint, and scope-relevant tests; if the broad suite is deferred, report that test-verifier owns it
 - Commit secrets, env vars, or credentials
 - Silently rewrite the brief — if the brief is wrong, stop and ask
 
@@ -48,7 +51,7 @@ A summary document at end of run:
 - **Helpers and patterns reused** — what existing code was leveraged (proves no duplication)
 - **API contract** — endpoints added or changed, with request/response shapes and error shapes; frontend-builder reads this in sequential mode, or the orchestrator diffs it against the brief and frontend-builder's assumptions in parallel mode (see `feature-factory` Step 4 and `API contract confidence` in the brief)
 - **Tests added** — list of test files with what they cover and the acceptance criterion numbers they map to
-- **Typecheck / lint / test results** — green or red, with the failure if red
+- **Typecheck / lint / test results** — exact commands and outcomes; when a broad suite is deferred, include focused tests and state `full suite: DEFERRED TO TEST-VERIFIER`
 - **CLAUDE.md rules that would have helped** — drift-loop signal for the hub
 
 # Project-specific config
@@ -59,6 +62,7 @@ If `00-config-resolved.md` is absent (standalone invocation outside the chain), 
 - `backend.folders` — **hard scope restriction**. Files outside this list are off-limits.
 - `backend.files` — optional. Individual files owned by the backend when a folder is shared with the frontend (e.g. a framework directory holding both routes and the app shell). Treated as an extension of `backend.folders`.
 - `backend.test-command` — how to run backend tests (default: `npm test`)
+- `test.fast-command` / `test.slow-command` — when both exist, use focused selectors for changed files and leave the configured tier-suite commands to test-verifier
 - `backend.typecheck-command` — how to typecheck (default: `npm run typecheck`)
 - `backend.lint-command` — how to lint (default: `npm run lint`)
 - `backend.migration-command` — how to run/check migrations

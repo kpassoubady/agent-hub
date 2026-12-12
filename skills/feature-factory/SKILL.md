@@ -1,6 +1,6 @@
 ---
 name: feature-factory
-version: 1.13.0
+version: 1.14.0
 hub-source: agent-hub
 description: Orchestrates the 7-agent factory chain to build a feature from idea to validated implementation, with three human checkpoints that a configurable autonomy level (`supervised`/`guided`/`autonomous`) can auto-approve when mechanical conditions hold, a batch mode that runs a roadmap on one approval in resumable segments of `--limit N` features (default 3, set per project with `workflow.batch-limit`), a blocking config gate, an environment preflight, mechanical gate/AC enforcement, a trivial-tier fast path for small features, and an automatic mechanical run-feedback scorecard at hand-off.
 ---
@@ -59,7 +59,8 @@ If the detector is unavailable (hub path unknown, script missing), hand-write a 
 |---|---|
 | Folders exist | any path in `backend.folders`, `frontend.folders`, or `test.folders` is not a directory |
 | Files exist | any path in the optional `backend.files` / `frontend.files` is not a file |
-| Commands resolve | any `test-command`, `typecheck-command`, `lint-command`, or `test.command` names a script/binary that doesn't exist (check `package.json` scripts, `pyproject.toml`, or `$PATH`) |
+| Commands resolve | any `test-command`, `typecheck-command`, `lint-command`, `test.command`, `test.fast-command`, or `test.slow-command` names a script/binary that doesn't exist (check `package.json` scripts, `pyproject.toml`, or `$PATH`) |
+| Test tiers are paired | exactly one of `test.fast-command` / `test.slow-command` is set |
 | **Folders don't overlap** | any `backend.folders` entry is inside a `frontend.folders` entry, or vice versa |
 | Files respect the other side's folders | a `frontend.files` entry sits inside a `backend.folders` entry, or vice versa |
 | Shape is known | `project.shape` is not one of `full-stack` \| `backend-only` \| `frontend-only` \| `library` |
@@ -68,7 +69,7 @@ If the detector is unavailable (hub path unknown, script missing), hand-write a 
 | Autonomy is known | `workflow.autonomy` is set and is not `supervised` \| `guided` \| `autonomous`, or `workflow.stop-on` contains anything outside the risk-trigger vocabulary in [docs/autonomy-guide.md](../../docs/autonomy-guide.md#3-auto-approval-conditions) |
 | Batch limit is known | `workflow.batch-limit` is set and is not a positive integer or `all` |
 
-If `test.command` (or any `*-command` key) resolves to a placeholder rather than a real command — `agent-hub-detect.sh`'s own fallback text (`echo 'no test command configured'`), or a `REPLACE_ME` folder it couldn't confirm — treat that the same as failing the "commands resolve" check: **fail, do not proceed.** Point the user at the `test-bootstrap` skill to install a real framework and smoke test first, then re-run Step 0. A chain that "passes" tests by running `echo` is worse than one that visibly has no tests, because the coverage report and validator will both report green.
+If `test.command` (or any configured `*-command` key) resolves to a placeholder rather than a real command — `agent-hub-detect.sh`'s own fallback text (`echo 'no test command configured'`), or a `REPLACE_ME` folder it couldn't confirm — treat that the same as failing the "commands resolve" check: **fail, do not proceed.** Point the user at the `test-bootstrap` skill to install a real framework and smoke test first, then re-run Step 0. A chain that "passes" tests by running `echo` is worse than one that visibly has no tests, because the coverage report and validator will both report green.
 
 The overlap check matters more than it looks. `backend.folders` is a **hard scope restriction** for backend-builder, and the same is true of `frontend.folders` for frontend-builder. If `frontend.folders` contains `src/app` while `backend.folders` contains `src/app/api`, then frontend-builder is authorised to rewrite your API routes. Narrow one side; don't let both claim the same tree.
 
@@ -104,7 +105,9 @@ builders eligible: backend-builder, frontend-builder
 backend.folders: src/app/api, src/lib
 frontend.folders: src/components, public
 frontend.files: src/app/page.tsx, src/app/layout.tsx
-test.command: pnpm test:e2e
+test.command: pnpm test
+test.fast-command: pnpm test:fast       # optional; configure with test.slow-command as a pair
+test.slow-command: pnpm test:slow
 backend.test-command: pnpm test
 backend.typecheck-command: pnpm exec tsc --noEmit
 backend.lint-command: pnpm lint
@@ -114,7 +117,7 @@ stop-on: migration, auth-security, secrets, tenant-isolation, environment-missin
 batch-limit: 3              # resolved: --limit flag > workflow.batch-limit > 3 (batch mode only)
 ```
 
-**Every downstream agent reads this file, not the YAML.** That is what makes Step 0 binding rather than advisory. It also means each command string is resolved and validated exactly once instead of being re-derived by the researcher, the spec-writer, and both builders.
+**Every downstream agent reads this file, not the YAML.** That is what makes Step 0 binding rather than advisory. It also means each command string is resolved and validated exactly once instead of being re-derived by the researcher, the spec-writer, and both builders. Always record `test.command` and both tier fields; write `not configured` for the fast/slow pair when absent. If configured, the pair must exist together and `test.command` must select the full suite. See [test tiering](../../docs/test-tiering-guide.md) for selection and reporting rules.
 
 This is a real bug the hub has shipped: a project correctly declaring `shape: backend-only` still had frontend-builder spawned on 8 of 18 features, each time to write a one-line "N/A — backend-only" placeholder. Step 0's decision was being recomputed, and ignored, downstream.
 
@@ -207,7 +210,7 @@ This is the most important checkpoint. Watch for and call out:
 A trivial-tier run has no `02-story.md` or `03-spec.md` when it reaches Step 4. Everything downstream that normally reads "approved story" or "approved brief" instead reads the researcher's scope read plus the single named file:
 
 - **Step 4 (builder inputs)**: the researcher's output stands in for the brief. Since a trivial feature is single-file with no API/data-model change by definition (or it wouldn't have qualified), there is no contract to hand a second builder — Step 4 runs exactly one builder (whichever side owns the named file), never both.
-- **Step 5 (test-verifier)**: give it the original feature description + researcher's output + the builder's summary in place of "approved story + approved brief." It still writes an acceptance test, still maps it to a testable statement of what the feature should do (derived from the feature description, since there's no numbered AC list), and still runs the full negative-control requirement and mechanical AC roll-up rule from `agents/test-verifier.md` — unchanged. A trivial tier is a scope reduction, not a rigor reduction. With no brief there is no gate-owner plan, so a trivial run has no orchestrator-owned gates and no `06-orchestrator-evidence.md`: test-verifier owns every gate it relies on and lists each in its gate-enforceability report, and a gate it cannot run itself is `UNENFORCED`, never assumed.
+- **Step 5 (test-verifier)**: give it the original feature description + researcher's output + the builder's summary in place of "approved story + approved brief." It maps each behavior to a testable statement (derived from the feature description, since there's no numbered AC list), adds only missing acceptance tests, and still runs the full negative-control requirement and mechanical AC roll-up rule from `agents/test-verifier.md` — unchanged. A trivial tier is a scope reduction, not a rigor reduction. With no brief there is no gate-owner plan, so a trivial run has no orchestrator-owned gates and no `06-orchestrator-evidence.md`: test-verifier owns every gate it relies on and lists each in its gate-enforceability report, and a gate it cannot run itself is `UNENFORCED`, never assumed.
 - **Step 6 (validator)**: same substitution — feature description + researcher's output stand in for story + brief. All of validator's checks, including the negative-control confirmation and the production-reachability grep, run unchanged.
 - **Step 7 (hand-off)**: the Checkpoint 3 summary states plainly that this feature ran the trivial fast path and names the file(s) touched, so the user reviewing the PR knows a story/brief was never produced.
 
@@ -285,12 +288,14 @@ The placeholder is one line naming the rule that caused the skip, so downstream 
 - `05-frontend-summary.md`: *"SKIPPED — brief marks Frontend changes: None (03-spec.md)"*
 
 ### Step 5 — Verify
-Before spawning `test-verifier`, append `verification_started` for this pass (see [Run event capture](#run-event-capture)) and read the brief's gate-owner plan. Run every orchestrator-owned gate, including its specified negative control, and save sanitized results to `06-orchestrator-evidence.md`. A gate with no captured control is `UNENFORCED`; if a control cannot be safely or meaningfully run, record that limitation rather than claiming it passed. Do not include secret values or raw secret-bearing output. After any builder loop-back in Step 5 or Step 6, append `verification_started` for the new pass, then run the orchestrator-owned gates and their negative controls again on the fixed tree and append the results to `06-orchestrator-evidence.md` as a new section labelled with the loop point and iteration, before re-running test-verifier or validator. Both agents read the latest section, so the evidence never describes a pre-fix tree.
+Before spawning `test-verifier`, append `verification_started` for this pass (see [Run event capture](#run-event-capture)) and read the brief's gate-owner plan. Run every orchestrator-owned positive gate on the current tree and save sanitized results to `06-orchestrator-evidence.md`. Capture a negative control once per distinct gate/enforcement mechanism; on a builder loop-back, reuse it only if the gate and its harness are unchanged, otherwise rerun the narrow control. A gate with no captured control is `UNENFORCED`; if a control cannot be safely or meaningfully run, record that limitation rather than claiming it passed. Do not include secret values or raw secret-bearing output. After any builder loop-back in Step 5 or Step 6, append `verification_started` for the new pass, rerun the positive gates on the fixed tree, and append results to `06-orchestrator-evidence.md` as a new section labelled with the loop point and iteration, before re-running test-verifier or validator. Both agents read the latest section, so the evidence never describes a pre-fix tree.
 
-Spawn `test-verifier`. Inputs: approved story + approved brief + both builder summaries + changed-file diff or file list + `06-orchestrator-evidence.md` when present. For a trivial-tier run, use the feature description and researcher's output in place of the story and brief; the verifier still identifies existing-test impact from those inputs and owns every gate (see [Trivial tier and the build/verify chain](#trivial-tier-and-the-buildverify-chain)).
-Its report (test files added, per-criterion coverage verdicts, gate-enforceability results, test run output) is **not** saved to its own file — hold it in context and hand it to `validator` in Step 6, which folds it into `07-validator.md`. There is no `06-coverage.md`; see `agents/test-verifier.md`'s "Output contract" and `agents/validator.md`'s "Coverage report" for why the merge happened.
+Spawn `test-verifier`. Inputs: approved story + approved brief + both builder summaries + changed-file diff or file list + `06-orchestrator-evidence.md` when present + the previous verifier/validator coverage report on a fix re-run. For a trivial-tier run, use the feature description and researcher's output in place of the story and brief; the verifier still identifies existing-test impact from those inputs and owns every gate (see [Trivial tier and the build/verify chain](#trivial-tier-and-the-buildverify-chain)).
+Its report (acceptance tests added or existing tests cited, per-criterion coverage verdicts, gate-enforceability results, test run output) is **not** saved to its own file — hold it in context and hand it to `validator` in Step 6, which folds it into `07-validator.md`. There is no `06-coverage.md`; see `agents/test-verifier.md`'s "Output contract" and `agents/validator.md`'s "Coverage report" for why the merge happened.
 
-Every gate relied on for a `PASS` must have an explicit owner in the brief and a captured negative-control result: `test-verifier` records controls for its gates; the orchestrator records controls for its own gates in `06-orchestrator-evidence.md`. A gate with no control is `UNENFORCED`, not evidence. When the verifier returns, append the pass's `verification_completed` event with one outcome per criterion and sanitized evidence references before starting Step 6. Its `report_ref` is `invocation:<invocation_id>` of that test-verifier invocation, because the report is held in context rather than saved (it reaches disk later, folded into `07-validator.md`'s Coverage report); each evidence item's `ref` points at the test `file:line` or the `06-orchestrator-evidence.md` section it rests on.
+Every gate relied on for a `PASS` must have an explicit owner in the brief and a captured negative-control result: `test-verifier` records controls for its gates; the orchestrator records controls for its own gates in `06-orchestrator-evidence.md`. A gate with no control is `UNENFORCED`, not evidence. On a fix pass, the latest evidence section must contain current positive results and either the negative-control result or a reference to an earlier same-run control when the gate and harness are unchanged. When the verifier returns, append the pass's `verification_completed` event with one outcome per criterion and sanitized evidence references before starting Step 6. Its `report_ref` is `invocation:<invocation_id>` of that test-verifier invocation, because the report is held in context rather than saved (it reaches disk later, folded into `07-validator.md`'s Coverage report); each evidence item's `ref` points at the test `file:line` or the `06-orchestrator-evidence.md` section it rests on.
+
+After tests are added or selected, run `test.fast-command` once per pass when the fast/slow pair is configured; run focused tests separately only when they are outside that command or needed to diagnose a failure. Run the narrowest relevant slow tests only when the brief or project test strategy maps changed behavior to them; if that mapping is uncertain, run the slow suite. Do not also run `test.command` unless a full-suite check is explicitly required. Without the paired tier commands, run `test.command` as currently configured and do not infer its coverage. A skipped slow suite is `NOT_RUN`, never `PASS`; a criterion that depends on that slow evidence stays open. See [test tiering](../../docs/test-tiering-guide.md).
 
 For each criterion result:
 - `PASS`: continue
@@ -461,7 +466,7 @@ This is a `loop-back` edge inside the Step 4 graph node (see "Graph integration"
 - Success criteria:
   1. The specific criterion reports `PASS` on re-run, with no sub-check evidence labelled `synthetic`/`reused`/`not executed`/`pending` and no `UNENFORCED` gate behind it (mechanical AC roll-up rule)
   2. No regressions in previously passing criteria
-- Verifier: test-verifier re-run (command verifier via `test.command`)
+- Verifier: test-verifier re-run (focused tests + configured fast suite; relevant slow suite when required; otherwise `test.command`)
 - Max iterations: 3 per failing or builder-fixable PARTIAL criterion
 - Mode: `autonomous`
 - On CONVERGED: continue to next failing criterion or proceed to Step 6
