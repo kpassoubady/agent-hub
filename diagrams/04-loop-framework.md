@@ -4,7 +4,9 @@ The generic loop lifecycle that powers iterative work across the hub. Any skill 
 
 > **v0.3.0** — introduced as a first-class building block alongside the factory chain and drift loop.
 
-> **v0.12.0** — `loop-state.jsonl` is now append-only-at-transition: each entry is written the moment that iteration's VERIFY result is known, not batched at the end of the run. See "State persistence" below.
+> **v0.12.0** — the loop log (then `loop-state.jsonl`, now legacy) became append-only-at-transition: each entry is written the moment that iteration's VERIFY result is known, not batched at the end of the run.
+
+> **v0.18.0** — loop phases are events in the run's shared `run-events.jsonl` ([Run Event Contract](../skills/loop-engine/run-event-contract.md)); older `loop-state.jsonl` files are read-only legacy input. See "State persistence" below.
 
 ```mermaid
 flowchart TD
@@ -29,7 +31,7 @@ flowchart TD
     Pause2 -.->|"user: continue"| P
     Pause2 -.->|"user: stop"| Limit
 
-    State[("loop-state.jsonl\niteration log")] -.-> D
+    State[("run-events.jsonl\nloop-phase events")] -.-> D
     E -.-> State
     V -.-> State
 
@@ -93,15 +95,15 @@ flowchart LR
 
 ## State persistence
 
-Every iteration is logged as one JSON line in `loop-state.jsonl`, written **the moment that iteration's VERIFY result is known** — not batched at the end of the run:
+Every phase start and completion is appended as one JSON line to the run's shared `run-events.jsonl`, written **at the transition**, not batched at the end of the run. A VERIFY completion records each criterion's outcome and, separately, the loop decision:
 
 ```jsonl
-{"iteration":1,"result":"FAIL","criteria_met":["C1"],"criteria_failed":["C2","C3"],"summary":"..."}
-{"iteration":2,"result":"FAIL","criteria_met":["C1","C2"],"criteria_failed":["C3"],"summary":"..."}
-{"iteration":3,"result":"PASS","criteria_met":["C1","C2","C3"],"criteria_failed":[],"summary":"..."}
+{"schema_version":"1.0.0","run_id":"example-feature","seq":12,"timestamp":"2026-12-12T12:10:00Z","event_type":"loop_phase_completed","stage":"test-verification","actor":"orchestrator","loop_point":"test-verification","phase":"VERIFY","iteration":1,"phase_status":"COMPLETED","verification_outcome":"FAIL","loop_decision":"ITERATING","criteria_outcomes":[{"criterion_id":"C1","outcome":"PASS"},{"criterion_id":"C2","outcome":"FAIL"},{"criterion_id":"C3","outcome":"FAIL"}]}
+{"schema_version":"1.0.0","run_id":"example-feature","seq":20,"timestamp":"2026-12-12T12:24:00Z","event_type":"loop_phase_completed","stage":"test-verification","actor":"orchestrator","loop_point":"test-verification","phase":"VERIFY","iteration":2,"phase_status":"COMPLETED","verification_outcome":"PARTIAL","loop_decision":"ITERATING","criteria_outcomes":[{"criterion_id":"C1","outcome":"PASS"},{"criterion_id":"C2","outcome":"PASS"},{"criterion_id":"C3","outcome":"PARTIAL"}]}
+{"schema_version":"1.0.0","run_id":"example-feature","seq":28,"timestamp":"2026-12-12T12:37:00Z","event_type":"loop_phase_completed","stage":"test-verification","actor":"orchestrator","loop_point":"test-verification","phase":"VERIFY","iteration":3,"phase_status":"COMPLETED","verification_outcome":"PASS","loop_decision":"CONVERGED","criteria_outcomes":[{"criterion_id":"C1","outcome":"PASS"},{"criterion_id":"C2","outcome":"PASS"},{"criterion_id":"C3","outcome":"PASS"}]}
 ```
 
-Append-only-at-transition is what makes **resume** actually work: a real run once had six iterations — spec approval, reconciliation, three test-verification rounds, a coverage fix — sharing one timestamp, because the file was written retroactively after the fact. A crash mid-run would have left zero record that any of it happened. A repeated timestamp across consecutive entries is a defect in the calling skill's integration, not a cosmetic detail. Done correctly, this also enables **learning** (each iteration sees what failed before) and **reporting** (calling skill shows iteration history at its checkpoint).
+Append-only-at-transition is what makes **resume** actually work: a real run once had six iterations — spec approval, reconciliation, three test-verification rounds, a coverage fix — sharing one timestamp, because the file was written retroactively after the fact. A crash mid-run would have left zero record that any of it happened. `seq`, not the timestamp, orders events, and one shared timestamp can be clock resolution; but VERIFY completions from different iterations of the same loop point sharing a timestamp are the pattern a post-hoc write leaves, and run-feedback reports their count. Done correctly, this also enables **learning** (each iteration sees what failed before) and **reporting** (calling skill shows iteration history at its checkpoint). Older `loop-state.jsonl` files are legacy input: read them on resume, never rewrite them.
 
 ## Cost awareness
 
@@ -121,7 +123,7 @@ The [feature-factory](../skills/feature-factory/SKILL.md) invokes the loop-engin
 | Story checkpoint revisions | Human approval | 3 | checkpointed |
 | Spec checkpoint revisions | Human approval | 3 | checkpointed |
 | Backend ↔ frontend handoff / contract-check | Frontend-builder feedback, or contract-check gate | 3 | hybrid |
-| Test failure → builder fix | Test-verifier re-run (PARTIAL treated as FAIL) | 3 per criterion | autonomous |
+| Test failure → builder fix | Test-verifier re-run (PARTIAL treated as FAIL unless its only gap is an unavailable environment) | 3 per criterion | autonomous |
 | Validator critical → builder fix | Validator re-run | 3 | autonomous |
 
 See [01-factory-chain.md](01-factory-chain.md) for the full chain diagram with loop-back arrows.

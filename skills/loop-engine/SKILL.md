@@ -1,6 +1,6 @@
 ---
 name: loop-engine
-version: 1.1.0
+version: 1.2.0
 hub-source: agent-hub
 description: >
   Generic loop engine that any skill can invoke for iterative work.
@@ -37,7 +37,7 @@ Every loop iteration runs these five phases in order:
 Read the goal, prior state, and any learning from past runs.
 
 - Read the **goal description** and **success criteria** from the calling skill
-- Read **loop state** from `loop-state.jsonl` if resuming a prior run
+- Read **loop state** from `run-events.jsonl` if present; otherwise read `loop-state.jsonl` as legacy resume input without rewriting it
 - Read the **learning directory** if it exists (patterns, failures from past runs)
 - Identify: is this iteration 1 (fresh start) or iteration N (resuming)?
 
@@ -126,26 +126,23 @@ This pattern applies universally. The calling skill can override it by setting `
 
 ## State tracking
 
-Every iteration is logged as one JSON line in `loop-state.jsonl`, persisted in the calling skill's state directory.
+Every loop phase appends events to the calling run's `run-events.jsonl`, following the versioned [Run Event Contract](run-event-contract.md). The calling skill owns the run/stage/checkpoint events; the loop engine owns `loop_phase_started` and `loop_phase_completed` events in the same sequence. The orchestrator is the file's only writer: a loop running inside a parallel graph node returns its events to the orchestrator, which appends them when the node returns (see the contract's "Parallel nodes" rule).
 
-**Append-only-at-transition — this is a resume log, not a post-hoc audit trail.** Write each entry the moment that phase actually completes, not batched at the end of the run. A real run showed six iterations — spec approval, reconciliation, three test-verification rounds, a coverage fix — sharing one timestamp, because the file was written retroactively after everything had already happened. A crash mid-run at iteration 2 would have left zero record that iteration 1 ever ran, which defeats the entire point of a resume log. The rule:
+**Append at the transition, never post-hoc.** Append `loop_phase_started` immediately before the phase begins and `loop_phase_completed` immediately after it ends. A VERIFY completion records `verification_outcome`, the separate `loop_decision`, and `criteria_outcomes`: a list with one `{criterion_id, outcome}` entry per criterion, where `outcome` is `PASS`, `PARTIAL`, `FAIL`, `UNCOVERED`, `PENDING`, or `NOT_APPLICABLE`. Do not collapse human acceptance of a gap into a passing verification result. If the environment cannot append synchronously, the calling skill writes the event as soon as the phase returns, before starting the next phase.
 
-1. Write the entry for phase P **as soon as P's VERIFY result is known** — before starting phase P+1's PLAN, not after the loop converges or stops.
-2. Never hold multiple iterations' entries in memory to flush together. One entry, one append, immediately.
-3. If the environment can't guarantee a synchronous append (e.g. an agent that only returns a final summary with no intermediate write access), the calling skill must still write the entry itself right after that agent's phase completes — do not defer the write to whichever agent runs last in the chain.
-
-A `timestamp` field that's identical across several consecutive entries is a signal the writes were batched, not real — treat that as a defect in the calling skill's integration, not a cosmetic detail.
+Use the per-run monotonic `seq` to order events. Timestamps are sampled at the transition. Two events sharing a timestamp can be clock resolution and are not, alone, proof of a retroactive write. VERIFY completions from different iterations of the same loop point sharing one timestamp, or agent invocations with zero elapsed time, are the pattern a post-hoc write leaves; run-feedback reports their count as a signal without failing the run.
 
 ```jsonl
-{"iteration":1,"phase":"VERIFY","result":"FAIL","criteria_met":["C1","C3"],"criteria_failed":["C2"],"summary":"Attempt 1: implemented auth middleware but missed tenant isolation check on the /invoices endpoint.","timestamp":"2025-06-21T19:30:00Z"}
-{"iteration":2,"phase":"VERIFY","result":"FAIL","criteria_met":["C1","C2","C3"],"criteria_failed":["C4"],"summary":"Attempt 2: fixed tenant isolation. New failure: missing rate limit on bulk export.","timestamp":"2025-06-21T19:35:00Z"}
-{"iteration":3,"phase":"VERIFY","result":"PASS","criteria_met":["C1","C2","C3","C4"],"criteria_failed":[],"summary":"Attempt 3: added rate limiter. All criteria pass.","timestamp":"2025-06-21T19:40:00Z"}
+{"schema_version":"1.0.0","run_id":"example-feature","seq":8,"timestamp":"2026-12-12T12:04:00Z","event_type":"loop_phase_started","stage":"test-verification","actor":"orchestrator","loop_point":"test-verification","phase":"VERIFY","iteration":1}
+{"schema_version":"1.0.0","run_id":"example-feature","seq":9,"timestamp":"2026-12-12T12:05:00Z","event_type":"loop_phase_completed","stage":"test-verification","actor":"orchestrator","loop_point":"test-verification","phase":"VERIFY","iteration":1,"phase_status":"COMPLETED","verification_outcome":"PARTIAL","loop_decision":"ITERATING","criteria_outcomes":[{"criterion_id":"AC1","outcome":"PASS"},{"criterion_id":"AC2","outcome":"PARTIAL"},{"criterion_id":"AC3","outcome":"PENDING"}]}
 ```
 
 This lets:
 - The loop **resume** if the session is interrupted (read the last entry, continue from there) — which only works if the entry for the last *completed* phase was actually on disk before the crash, not written after
 - The loop **learn** from prior attempts (each iteration sees what failed before)
 - The calling skill **report** iteration history at its checkpoint
+
+Older `loop-state.jsonl` files and differently shaped logs remain readable legacy input. Do not normalize, rewrite, or reject them. When resuming without a current event stream, continue from the artifacts that exist and emit only new events with `history_coverage: forward_only`; do not synthesize prior transitions or claim complete timing. See the contract for compatibility and failure handling.
 
 ## Stop conditions
 
@@ -197,7 +194,7 @@ The calling skill provides:
 | `verifier` | Yes | How to check: `command`, `agent`, or `rubric` |
 | `max-iterations` | Yes | Hard stop (recommended: 3 for most loops) |
 | `mode` | No | `autonomous`, `checkpointed`, or `hybrid` (default: `hybrid`) |
-| `state-dir` | Yes | Where to persist `loop-state.jsonl` |
+| `state-dir` | Yes | The run directory containing `run-events.jsonl`; legacy `loop-state.jsonl` is read-only input |
 | `escalation` | No | `standard` or `custom` (default: `standard`) |
 | `token-budget` | No | Advisory token limit for the full loop run |
 | `learning.read-from` | No | Path to learning directory to read |
