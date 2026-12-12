@@ -1,6 +1,6 @@
 ---
 name: graph-engine
-version: 1.1.0
+version: 1.2.0
 hub-source: agent-hub
 description: >
   Generic graph orchestration protocol for skills that need more than one loop.
@@ -112,7 +112,7 @@ If dynamic workflows aren't available (older Claude Code version, or another hos
 - **Node status** — derivable from which numbered output files exist (`04-backend-summary.md` present ⇒ backend-builder done). No separate status field needed.
 - **What contract a parallel node started with** — the contract is the brief's API section, fixed at Checkpoint 2 before either node starts. It doesn't change per-run; don't re-record it per-node.
 - **Fan-in result** — write it to the fan-in's own artifact (e.g. `04b-contract-check.md`), not to a second file that restates it. That artifact already carries: what was promised, what each node produced, and the match/mismatch verdict.
-- **Iteration-level retry detail** — that's `loop-state.jsonl`'s job (see `skills/loop-engine/SKILL.md`), unchanged by this section.
+- **Iteration-level retry detail** — that's `run-events.jsonl`'s job (see `skills/loop-engine/SKILL.md` and the [Run Event Contract](../loop-engine/run-event-contract.md)); node and loop-point IDs keep retries distinct in the shared stream. The orchestrator is the file's only writer: parallel nodes never append to it directly, but return their loop events (timestamped at each transition) with their result, and the orchestrator appends them as each node returns, so concurrent nodes can't produce duplicate `seq` values.
 
 So: **the calling skill's own numbered artifacts are the graph's state.** A resume walks the file listing (highest-numbered file present ⇒ next step), the same way a purely sequential chain already resumes — the graph adds fan-out/fan-in edges to that walk, not a parallel bookkeeping file.
 
