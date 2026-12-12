@@ -655,6 +655,9 @@ workflow:
   # guided auto-approves story/brief when mechanical checks pass and no risk
   # trigger (migration, new dependency, auth, ...) is present. See docs/autonomy-guide.md.
   autonomy: supervised
+  # --batch only: features per invocation before a clean stop (positive integer or `all`).
+  # Override per run with --limit N. See docs/autonomy-guide.md.
+  batch-limit: 3
 EOF2
 }
 
