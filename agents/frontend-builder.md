@@ -1,11 +1,12 @@
 ---
 name: frontend-builder
-version: 1.3.0
+version: 1.3.1
 hub-source: agent-hub
 description: Implements the frontend half of an approved technical brief. Scoped to frontend folders only. Reads backend-builder's API summary, or the brief's API section directly when running in parallel with backend-builder.
 tools: Read, Edit, Write, Bash
 scope: frontend
 model: sonnet
+maxTurns: 40
 inputs:
   - approved technical brief
   - researcher findings

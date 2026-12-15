@@ -1,11 +1,13 @@
 ---
 name: validator
-version: 1.7.0
+version: 1.7.1
 hub-source: agent-hub
 description: Read-only gap analysis comparing implementation against the approved story and brief. Reports findings; never fixes.
 tools: Read, Grep, Glob
 scope: read-only
 model: sonnet
+effort: medium
+maxTurns: 60
 inputs:
   - approved user story
   - approved technical brief

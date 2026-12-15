@@ -10,7 +10,7 @@ skills/          multi-step orchestrators (feature-factory, adaptive-engine, tes
 hooks/           reusable git hooks (block-secrets.sh)
 templates/       skeletons: agent-template.md, loop-template.md, loop-config-schema.yaml, graph-template.md
 diagrams/        mermaid diagrams for the chain, distribution, drift loop, loop framework, graph engine
-docs/            config-gate-guide.md, loop-guide.md, graph-guide.md, and other references
+docs/            config-gate-guide.md, loop-guide.md, graph-guide.md, agent-budget-guide.md, and other references
 llm-context/     LLM-readable context bundles (not installed; informational only)
 install.sh       macOS/Linux installer — copies modules to ~/.claude/
 install.ps1      Windows PowerShell installer
@@ -40,6 +40,8 @@ description: <one sentence>
 tools: Read, Grep, Glob      # comma-separated Claude Code tool names
 scope: read-only | backend | frontend | test | other
 model: haiku | sonnet | opus
+effort: low | medium | high   # optional; default only — a per-call value overrides it
+maxTurns: 30                  # optional; model responses (not tool calls) before it stops with partial output
 inputs:
   - <input 1>
 human-checkpoint: true | false
@@ -47,6 +49,8 @@ human-checkpoint: true | false
 ```
 
 Agent body sections (in order): `# Job`, `# What it does`, `# What it cannot do`, `# Inputs it expects`, `# Output contract`, `# Project-specific config`, `# Failure modes`.
+
+`model`, `effort` and `maxTurns` are defaults, not locks: a per-call `model`/`effort` on the Agent call wins. `feature-factory`'s launch contract is what keeps them honored; see `docs/agent-budget-guide.md`.
 
 Use `templates/agent-template.md` as the starting point for new agents.
 

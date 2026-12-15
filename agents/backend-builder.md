@@ -1,11 +1,12 @@
 ---
 name: backend-builder
-version: 1.3.0
+version: 1.3.1
 hub-source: agent-hub
 description: Implements the backend half of an approved technical brief. Scoped to backend folders only.
 tools: Read, Edit, Write, Bash
 scope: backend
 model: sonnet
+maxTurns: 45
 inputs:
   - approved technical brief
   - researcher findings
