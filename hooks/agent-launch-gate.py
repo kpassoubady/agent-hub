@@ -7,14 +7,21 @@ A per-call `model` or `effort` on the Agent tool overrides the agent file's fron
 
     [override: architecture]   [override: security]   [override: recovery-after-failure]
 
+Scope: only the hub's own agent types (the factory chain and planner) are gated, so a user-level
+install does not change calls to other subagents such as Explore or general-purpose. Set
+AGENT_GATE_TYPES to a comma-separated list to change that, or to `*` for every agent type.
+
 Content-free log line per decision in <cwd>/.claude/agent-gate.log. Fails open: any
 error means the call proceeds unchanged. See docs/agent-budget-guide.md.
 """
 import json
+import os
 import re
 import sys
 import time
 
+HUB_AGENTS = {"researcher", "story-writer", "spec-writer", "backend-builder", "frontend-builder",
+              "test-verifier", "validator", "planner"}
 TAG = re.compile(r"\[override:\s*(architecture|security|recovery-after-failure)\s*\]", re.I)
 
 
@@ -23,6 +30,9 @@ def main():
         d = json.load(sys.stdin)
         ti = d.get("tool_input") or {}
         if d.get("tool_name") != "Agent" or not ("model" in ti or "effort" in ti):
+            return
+        scope = os.environ.get("AGENT_GATE_TYPES", "").strip()
+        if scope != "*" and ti.get("subagent_type") not in (set(scope.split(",")) if scope else HUB_AGENTS):
             return
         reason = TAG.search(str(ti.get("description", "")))
         action = "allowed-override" if reason else "stripped"

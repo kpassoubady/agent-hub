@@ -33,7 +33,7 @@ A
 echo hello > f1.txt
 cat > .claude/settings.json <<J
 {"hooks":{"PreToolUse":[
- {"matcher":"Agent","hooks":[{"type":"command","command":"python3 $HUB/hooks/agent-launch-gate.py"}]},
+ {"matcher":"Agent","hooks":[{"type":"command","command":"AGENT_GATE_TYPES='*' python3 $HUB/hooks/agent-launch-gate.py"}]},
  {"matcher":"Write|Edit|MultiEdit|NotebookEdit|Bash","hooks":[{"type":"command","command":"python3 $HUB/hooks/agent-budget.py"}]}]}}
 J
 run() { timeout 200 "$CL" -p "$2" --setting-sources project --output-format stream-json --verbose --model sonnet --permission-mode "${PERMISSION_MODE:-auto}" > "$1.out" 2>"$1.err"; }

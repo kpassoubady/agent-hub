@@ -12,9 +12,9 @@ PROJ = "/work/proj"
 DRAFT = f"{PROJ}/.claude/feature-factory/save-rows/03-spec.md"
 
 
-def run(script, payload, cwd=None):
+def run(script, payload, cwd=None, env=None):
     p = subprocess.run([sys.executable, os.path.join(HOOKS, script)], input=payload if isinstance(payload, str) else json.dumps(payload),
-                       capture_output=True, text=True, cwd=cwd)
+                       capture_output=True, text=True, cwd=cwd, env={**os.environ, **(env or {})})
     return p.returncode, (json.loads(p.stdout) if p.stdout.strip() else None)
 
 
@@ -45,6 +45,17 @@ class LaunchGate(unittest.TestCase):
     def test_unlisted_reason_is_stripped(self):
         _, out = run("agent-launch-gate.py", agent_call(model="opus", description="Write brief [override: faster]"))
         self.assertNotIn("model", out["hookSpecificOutput"]["updatedInput"])
+
+    def test_only_hub_agent_types_are_gated_by_default(self):
+        for t in ("Explore", "general-purpose", "my-own-agent"):
+            self.assertEqual(run("agent-launch-gate.py", agent_call(subagent_type=t, model="haiku")), (0, None), t)
+        _, out = run("agent-launch-gate.py", agent_call(subagent_type="validator", model="opus"))
+        self.assertNotIn("model", out["hookSpecificOutput"]["updatedInput"])
+
+    def test_scope_can_be_widened_or_replaced_by_env(self):
+        _, out = run("agent-launch-gate.py", agent_call(subagent_type="Explore", model="haiku"), env={"AGENT_GATE_TYPES": "*"})
+        self.assertNotIn("model", out["hookSpecificOutput"]["updatedInput"])
+        self.assertEqual(run("agent-launch-gate.py", agent_call(model="opus"), env={"AGENT_GATE_TYPES": "validator"}), (0, None))
 
     def test_other_tools_and_bad_input_fail_open(self):
         self.assertEqual(run("agent-launch-gate.py", {"tool_name": "Read", "tool_input": {"model": "opus"}}), (0, None))

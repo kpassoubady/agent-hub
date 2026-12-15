@@ -21,12 +21,16 @@ The installers copy `hooks/` to `~/.claude/hooks/`. Add this to the project's `.
 
 ```json
 {"hooks": {"PreToolUse": [
-  {"matcher": "Agent", "hooks": [{"type": "command", "command": "python3 ~/.claude/hooks/agent-launch-gate.py"}]},
-  {"matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash", "hooks": [{"type": "command", "command": "python3 ~/.claude/hooks/agent-budget.py"}]}
+  {"matcher": "Agent", "hooks": [{"type": "command", "command": "python3 \"$HOME/.claude/hooks/agent-launch-gate.py\" || exit 0"}]},
+  {"matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash", "hooks": [{"type": "command", "command": "python3 \"$HOME/.claude/hooks/agent-budget.py\" || exit 0"}]}
 ]}}
 ```
 
-Permission-mode caveat: Claude Code treats `.claude/` as a protected path. A background `spec-writer` can write its draft there only in `auto` mode (verified; the budget hook allows the path explicitly). In `default`, `acceptEdits`, `dontAsk` and `bypassPermissions` the Write is refused as a "sensitive file" even with a hook allow or an allow rule. When that happens the agent returns the brief as its final message and the orchestrator saves `03-spec.md`; you lose only the survive-an-interrupt property.
+The `|| exit 0` matters: a missing script makes Python exit with code 2, which Claude Code treats as a blocking hook error. The hooks themselves signal a denial through their JSON output, never through the exit code.
+
+The launch gate only touches the hub's own agent types (researcher, story-writer, spec-writer, backend-builder, frontend-builder, test-verifier, validator, planner), so a user-level install leaves Explore, general-purpose and your own agents alone. Set `AGENT_GATE_TYPES` (comma-separated, or `*`) to change that. The budget hook only restricts the agent type `spec-writer`, wherever it is defined.
+
+Permission-mode caveat: Claude Code treats `.claude/` as a protected path. A background `spec-writer` can write its draft there only in `auto` mode (verified; the budget hook allows the path explicitly). In `default`, `acceptEdits`, `dontAsk` and `bypassPermissions` the Write is refused as a "sensitive file" even with a hook allow or an allow rule. The feature-factory preflight warns when the session is not in `auto` mode. In that case the agent returns the brief as its final message and the orchestrator saves `03-spec.md`; you lose only the survive-an-interrupt property. The state directory stays in `.claude/` by design.
 
 Watchdog usage: `python3 ~/.claude/hooks/agent-watch.py` (newest unfinished run), `--agent <id>`, `--watch`, `--json`, `--asof-minute N` to replay a past run. Tests: `python3 -m unittest discover -s tests/hooks`; the end-to-end script needs a Claude Code CLI and makes a few Haiku/Sonnet calls.
 
