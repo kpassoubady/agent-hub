@@ -1,6 +1,6 @@
 ---
 name: spec-writer
-version: 1.9.0
+version: 1.9.1
 hub-source: agent-hub
 description: Turns an approved user story into a technical brief. The second human checkpoint — and the most important one.
 tools: Read, Grep, Glob, Write
@@ -77,7 +77,7 @@ The API section is the contract the frontend-builder will consume verbatim. Be p
 - **Refinement reads are allowed after the draft.** Healthy briefs often need 50 to 100 reads in total (existing-test impact, callers, request-validation order), so after the draft you may keep reading to close open questions and refine the file in place with further Writes, within the 30-turn and 15-minute limits below. Prefer targeted reads that resolve a named open question over broad ones.
 - **15-minute hard stop.** If you cannot finish, leave the file as the latest complete draft and return it with a `Blockers` list naming what is missing and what you would read next. A partial brief that returns is useful; an agent that explores without returning is not.
 - Your final message returns the full brief, matching the file. Set the file's first line to `STATUS: READY FOR REVIEW` only when it is complete.
-- **Without a draft path** (standalone use, nothing to write to), skip the file steps and return the draft as your final message.
+- **Without a draft path** (standalone use, nothing to write to), skip the file steps and return the draft as your final message. The same applies if a Write to the draft path is refused (Claude Code treats `.claude/` as a protected path and refuses it in some permission modes): do not retry or try another path, carry on and return the brief; the orchestrator saves it.
 - **Respect a narrower section list.** If the caller names the sections it needs, write only those; the other sections can be `Deferred: not requested`.
 - The defaults are `sonnet` at `medium` effort with a 30-turn limit, and callers should not override them for a first attempt. If the turn limit stops you, the orchestrator resumes you with a message: finish the file you already wrote, list remaining gaps as open questions, and do not restart exploration.
 

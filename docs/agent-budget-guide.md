@@ -9,10 +9,26 @@ Why this exists: a `spec-writer` launched on Opus at `xhigh` effort ran 56 minut
 | Default `model`, `effort`, `maxTurns`, `tools` | agent frontmatter | Default only. A per-call `model` or `effort` on the Agent call overrides it. |
 | `maxTurns` | agent frontmatter | Native. Counts model responses, not tool calls (ten parallel reads are one turn). At the limit the agent returns partial output marked PARTIAL, and it can be resumed with `SendMessage`. |
 | Launch contract (no per-call model/effort without a justification) | `feature-factory` skill | A written rule the orchestrator follows. |
-| Launch gate hook | `hooks/agent-launch-gate.sh` (planned) | A `PreToolUse` hook on `Agent` that strips an unjustified `model`/`effort`. |
-| Stall and budget watchdog | `hooks/agent-watch.py` (planned) | Reads the transcript; flags an API request with no response for 3 minutes. |
+| Launch gate hook | `hooks/agent-launch-gate.py` | `PreToolUse` hook on `Agent`: strips a per-call `model`/`effort` unless the description carries `[override: architecture\|security\|recovery-after-failure]`. Fails open. |
+| Draft-path confinement | `hooks/agent-budget.py` | `PreToolUse` hook: `spec-writer` may `Write` only `<project>/.claude/feature-factory/<slug>/03-spec.md`; its Edit, MultiEdit, NotebookEdit and Bash are denied. Other agents and the main session are untouched. |
+| Stall and budget watchdog | `hooks/agent-watch.py` | Reads the transcript; flags an API request with no response for 3 minutes (stall) and elapsed time against the budget. Exit 2 on stall or over budget. |
 
-The hooks are Claude Code specific and are not yet shipped. Until they are, the rules above are the control, and the orchestrator checks the agent's transcript tail by hand. Other assistants (Devin, Copilot, Gemini) get the written rules only.
+The hooks are Claude Code specific; other assistants (Devin, Copilot, Gemini) get the written rules only. Verified on Claude Code 2.1.346 (`tests/hooks/e2e-claude.sh`).
+
+## Installing the hooks
+
+The installers copy `hooks/` to `~/.claude/hooks/`. Add this to the project's `.claude/settings.json` (or `~/.claude/settings.json`), adjusting the path:
+
+```json
+{"hooks": {"PreToolUse": [
+  {"matcher": "Agent", "hooks": [{"type": "command", "command": "python3 ~/.claude/hooks/agent-launch-gate.py"}]},
+  {"matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash", "hooks": [{"type": "command", "command": "python3 ~/.claude/hooks/agent-budget.py"}]}
+]}}
+```
+
+Permission-mode caveat: Claude Code treats `.claude/` as a protected path. A background `spec-writer` can write its draft there only in `auto` mode (verified; the budget hook allows the path explicitly). In `default`, `acceptEdits`, `dontAsk` and `bypassPermissions` the Write is refused as a "sensitive file" even with a hook allow or an allow rule. When that happens the agent returns the brief as its final message and the orchestrator saves `03-spec.md`; you lose only the survive-an-interrupt property.
+
+Watchdog usage: `python3 ~/.claude/hooks/agent-watch.py` (newest unfinished run), `--agent <id>`, `--watch`, `--json`, `--asof-minute N` to replay a past run. Tests: `python3 -m unittest discover -s tests/hooks`; the end-to-end script needs a Claude Code CLI and makes a few Haiku/Sonnet calls.
 
 ## Model and effort routing
 

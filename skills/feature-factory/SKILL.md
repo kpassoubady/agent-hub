@@ -41,9 +41,9 @@ Real defect: a `spec-writer` launched with `model: opus` ran 56 minutes at `xhig
 - **Pass no `model` and no `effort`** on the Agent call, so the agent file's frontmatter applies. Override only with a justification from the closed list `architecture | security | recovery-after-failure`, written into that row. A first attempt is never `recovery-after-failure`. Opus or an effort above `medium` also gets the tighter budget in the guide, and gets a narrow, timeboxed question rather than the whole deliverable (Sonnet drafts; Opus reviews one decision).
 - **State only what the next checkpoint approves.** Never ask an agent to re-verify an input wholesale; `01-research.md` and the approved story are trusted inputs, with at most 5 spot-checks of low-confidence claims.
 - **Run in the background** (`run_in_background: true`) any agent that can take more than a few minutes, so it can be monitored and stopped.
-- Where the hub's launch-gate hook is installed it strips an unjustified `model`/`effort` for you; the rules above apply regardless.
+- To override, put the tag in the Agent call's `description`, for example `Review the D1 state machine [override: architecture]`, and pass `model`/`effort`. The hub's launch-gate hook (`hooks/agent-launch-gate.py`, when installed) strips `model`/`effort` from any call without a valid tag and logs it to `.claude/agent-gate.log`; the rules above apply regardless of the hook.
 
-**While an agent runs, do not just wait for the completion notification.** Check progress every 1 to 2 minutes (the hub watchdog `hooks/agent-watch.py` when installed; otherwise read the agent's transcript tail for the time of the last response and whether the output file exists). Escalate:
+**While an agent runs, do not just wait for the completion notification.** Check progress every 1 to 2 minutes (`python3 <hub>/hooks/agent-watch.py --agent <id>` or the newest-run default, which exits 2 on a stall or an exceeded budget; otherwise read the agent's transcript tail for the time of the last response and whether the output file exists). Escalate:
 
 | Trigger | Action |
 |---|---|
@@ -210,7 +210,7 @@ Save to `02-story.md`.
 **Autonomy:** at `guided`/`autonomous`, evaluate the Checkpoint 1 conditions in [docs/autonomy-guide.md §3](../../docs/autonomy-guide.md#3-auto-approval-conditions). All hold → mark `STATUS: AUTO-APPROVED (autonomy=<level>)`, append a row to `00-approvals.md`, proceed without showing the story. Any fails → run the checkpoint as above, naming the failed condition first.
 
 ### Step 3 — Spec
-Spawn the `spec-writer` agent under the [launch contract](#agent-launch-contract-and-monitoring). Inputs: approved story + researcher's output + project CLAUDE.md, and the absolute path of `03-spec.md` in the state directory. The spec-writer writes its draft to that file itself (skeleton first, then refined in place) and also returns the brief. A `03-spec.md` still marked `STATUS: DRAFT` after the agent stops is a partial brief: resume the agent with `SendMessage` or relaunch it with the draft, and never show it at Checkpoint 2 as final. Treat `01-research.md` as trusted input; do not instruct the agent to re-verify it.
+Spawn the `spec-writer` agent under the [launch contract](#agent-launch-contract-and-monitoring). Inputs: approved story + researcher's output + project CLAUDE.md, and the absolute path of `03-spec.md` in the state directory. The spec-writer writes its draft to that file itself (skeleton first, then refined in place) and also returns the brief. If the agent could not write the file (a refused Write, or standalone use), save the brief it returned as `03-spec.md` yourself. A `03-spec.md` still marked `STATUS: DRAFT` after the agent stops is a partial brief: resume the agent with `SendMessage` or relaunch it with the draft, and never show it at Checkpoint 2 as final. Treat `01-research.md` as trusted input; do not instruct the agent to re-verify it.
 
 **🛑 CHECKPOINT 2 — Show the user the technical brief. Ask: approve, request changes, or reject?**
 
