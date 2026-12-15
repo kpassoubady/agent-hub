@@ -12,7 +12,8 @@ install does not change calls to other subagents such as Explore or general-purp
 AGENT_GATE_TYPES to a comma-separated list to change that, or to `*` for every agent type.
 
 Content-free log line per decision in <cwd>/.claude/agent-gate.log. Fails open: any
-error means the call proceeds unchanged. See docs/agent-budget-guide.md.
+error means the call proceeds unchanged and one content-free line is appended to
+~/.claude/agent-hooks-errors.log, which agent-hooks-check.py reports. See docs/agent-budget-guide.md.
 """
 import json
 import os
@@ -23,6 +24,17 @@ import time
 HUB_AGENTS = {"researcher", "story-writer", "spec-writer", "backend-builder", "frontend-builder",
               "test-verifier", "validator", "planner"}
 TAG = re.compile(r"\[override:\s*(architecture|security|recovery-after-failure)\s*\]", re.I)
+
+
+def log_error(script, exc):
+    try:
+        path = os.path.expanduser("~/.claude/agent-hooks-errors.log")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a") as f:
+            f.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "script": script,
+                                "error": type(exc).__name__}) + "\n")
+    except OSError:
+        pass
 
 
 def main():
@@ -51,8 +63,8 @@ def main():
             "hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": new,
             "permissionDecisionReason": "agent-launch-gate: per-call model/effort removed; add "
             "[override: architecture|security|recovery-after-failure] to the description to override"}}))
-    except Exception:
-        return
+    except Exception as exc:
+        log_error("agent-launch-gate.py", exc)
 
 
 if __name__ == "__main__":

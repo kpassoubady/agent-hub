@@ -10,12 +10,14 @@ main session carry none and are never restricted):
                 as sensitive and refuses them in non-interactive background agents, even in bypass mode).
 
 The path is resolved with realpath (so `..` and symlinks cannot escape) and must have exactly the
-shape .../.claude/feature-factory/<slug>/03-spec.md. Fails open on malformed input.
+shape .../.claude/feature-factory/<slug>/03-spec.md. Fails open on malformed input, logging one content-free line to ~/.claude/agent-hooks-errors.log
+(reported by agent-hooks-check.py).
 See docs/agent-budget-guide.md.
 """
 import json
 import os
 import sys
+import time
 
 RESTRICTED = {"spec-writer": "03-spec.md"}
 
@@ -36,6 +38,17 @@ def state_draft_ok(path, name):
     return len(parts) >= 4 and parts[-1] == name and parts[-3] == "feature-factory" and parts[-4] == ".claude"
 
 
+def log_error(script, exc):
+    try:
+        path = os.path.expanduser("~/.claude/agent-hooks-errors.log")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a") as f:
+            f.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "script": script,
+                                "error": type(exc).__name__}) + "\n")
+    except OSError:
+        pass
+
+
 def main():
     try:
         d = json.load(sys.stdin)
@@ -50,8 +63,8 @@ def main():
             deny(f"{agent} may only Write <project>/.claude/feature-factory/<slug>/{RESTRICTED[agent]}; refused: {os.path.basename(path) or 'no path'}")
         elif tool in ("Edit", "MultiEdit", "NotebookEdit", "Bash"):
             deny(f"{agent} has no {tool}: it may only Write its draft file {RESTRICTED[agent]}")
-    except Exception:
-        return
+    except Exception as exc:
+        log_error("agent-budget.py", exc)
 
 
 if __name__ == "__main__":
