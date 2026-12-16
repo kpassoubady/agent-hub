@@ -1,11 +1,13 @@
 ---
 name: planner
-version: 2.0.0
+version: 2.0.1
 hub-source: agent-hub
 description: Analyzes a feature request and declares the extra pre/post gates a feature needs around feature-factory's fixed chain, rather than re-deriving the chain itself.
 tools: Read, Grep, Glob
 scope: read-only
 model: sonnet
+effort: medium
+maxTurns: 30
 inputs:
   - feature description
   - project CLAUDE.md

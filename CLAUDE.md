@@ -7,10 +7,10 @@ A personal hub of reusable Claude Code agents, skills, and rules. Current versio
 ```
 agents/          one .md file per agent — the factory chain and adaptive planner
 skills/          multi-step orchestrators (feature-factory, adaptive-engine, test-bootstrap, loop-engine, graph-engine, run-feedback, hub-improve)
-hooks/           reusable git hooks (block-secrets.sh)
+hooks/           block-secrets.sh (git hook) and the Claude Code agent guardrails: agent-launch-gate.py, agent-budget.py, agent-watch.py, agent-hooks-check.py + agent-hooks.sha256
 templates/       skeletons: agent-template.md, loop-template.md, loop-config-schema.yaml, graph-template.md
 diagrams/        mermaid diagrams for the chain, distribution, drift loop, loop framework, graph engine
-docs/            config-gate-guide.md, loop-guide.md, graph-guide.md, and other references
+docs/            config-gate-guide.md, loop-guide.md, graph-guide.md, agent-budget-guide.md, and other references
 llm-context/     LLM-readable context bundles (not installed; informational only)
 install.sh       macOS/Linux installer — copies modules to ~/.claude/
 install.ps1      Windows PowerShell installer
@@ -40,6 +40,8 @@ description: <one sentence>
 tools: Read, Grep, Glob      # comma-separated Claude Code tool names
 scope: read-only | backend | frontend | test | other
 model: haiku | sonnet | opus
+effort: low | medium | high   # optional; default only — a per-call value overrides it
+maxTurns: 30                  # optional; model responses (not tool calls) before it stops with partial output
 inputs:
   - <input 1>
 human-checkpoint: true | false
@@ -47,6 +49,8 @@ human-checkpoint: true | false
 ```
 
 Agent body sections (in order): `# Job`, `# What it does`, `# What it cannot do`, `# Inputs it expects`, `# Output contract`, `# Project-specific config`, `# Failure modes`.
+
+`model`, `effort` and `maxTurns` are defaults, not locks: a per-call `model`/`effort` on the Agent call wins. `feature-factory`'s launch contract is what keeps them honored; see `docs/agent-budget-guide.md`.
 
 Use `templates/agent-template.md` as the starting point for new agents.
 

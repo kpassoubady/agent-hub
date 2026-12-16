@@ -1,11 +1,13 @@
 ---
 name: story-writer
-version: 1.1.0
+version: 1.1.1
 hub-source: agent-hub
 description: Turns a rough feature idea into a user story with testable acceptance criteria. Output is the first human checkpoint.
 tools: Read
 scope: read-only
 model: sonnet
+effort: medium
+maxTurns: 20
 inputs:
   - rough feature description
   - researcher findings

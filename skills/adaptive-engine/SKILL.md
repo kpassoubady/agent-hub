@@ -1,6 +1,6 @@
 ---
 name: adaptive-engine
-version: 2.1.0
+version: 2.1.1
 hub-source: agent-hub
 description: Thin wrapper around feature-factory's fixed chain — a planner agent declares only the extra pre/post gates a feature genuinely needs (dependency checks, independent validators), never re-derives the chain itself. Automatic mechanical run-feedback scorecard at hand-off.
 ---
@@ -36,7 +36,7 @@ Same three outcomes: missing → generate a candidate with `agent-hub-detect.sh 
 The planner cannot make a sound graph without this. A graph built on an assumed `full-stack` shape plans builders the project may not have, and every node it emits inherits the wrong test commands.
 
 ### Phase 1: Planning (The Planner Agent)
-Spawn the `planner` agent.
+Spawn the `planner` agent. Every agent this skill spawns (the planner, each pre/post-gate agent) follows feature-factory's [agent launch contract and monitoring](../feature-factory/SKILL.md#agent-launch-contract-and-monitoring): no per-call `model`/`effort` without a logged justification, a recorded budget, and progress checks while it runs.
 - **Inputs:** The user's feature description + project `CLAUDE.md`.
 - **Output:** A `graph.json` whose nodes are drawn from exactly three kinds — `pre-gate` nodes, the single `feature-factory-chain` node, and `post-gate` nodes — plus a short markdown explanation of the plan (`00-plan-summary.md`). See `agents/planner.md`.
 
