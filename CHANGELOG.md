@@ -19,7 +19,7 @@ Adds agent runtime guardrails after a `spec-writer` ran 56 minutes on Opus at `x
 
 ### Changed
 
-- **`spec-writer` 1.9.0**: gets `Write`, limited to one draft path (`03-spec.md`, `STATUS: DRAFT` first), so a partial brief survives an interrupt; `effort: medium`, `maxTurns: 30`; its write-first rule caps reads before the first draft only (10 reads or 5 minutes), then allows refinement reads within the 30-turn and 15-minute limits, with at most 5 spot-checks of the research.
+- **`spec-writer` 1.7.0 → 1.9.1**: gets `Write`, limited to one draft path (`03-spec.md`, `STATUS: DRAFT` first), so a partial brief survives an interrupt; `effort: medium`, `maxTurns: 30`; its write-first rule caps reads before the first draft only (10 reads or 5 minutes), then allows refinement reads within the 30-turn and 15-minute limits, with at most 5 spot-checks of the research.
 - **`researcher` 1.5.0**: report entries carry `verified|inferred` confidence and a new do-not-read list, so downstream agents treat it as trusted input and spot-check only inferred claims.
 - `feature-factory` Step 0.5 now records the session's permission mode and warns when it is not `auto` (draft writes under `.claude/` are refused in other modes); Step 3 spells out the orchestrator-save fallback.
 - `feature-factory` Step 3 hands the spec-writer its draft path and treats a `STATUS: DRAFT` file as a partial brief to resume.

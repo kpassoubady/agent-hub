@@ -18,6 +18,7 @@ Checks (exit 0 only if all pass, else 1):
   errors     one-line count of fail-open errors logged in the last 24 hours
 """
 import argparse
+import calendar
 import hashlib
 import json
 import os
@@ -34,16 +35,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def sha(path):
-    return hashlib.sha256(open(path, "rb").read()).hexdigest()
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
 
 
 def read_manifest(path):
     out = {}
     try:
-        for line in open(path):
-            parts = line.split()
-            if len(parts) == 2:
-                out[parts[1]] = parts[0]
+        with open(path) as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) == 2:
+                    out[parts[1]] = parts[0]
     except OSError:
         pass
     return out
@@ -68,7 +71,8 @@ def matcher_covers(matcher, tool):
 def wired(script, tool, settings_files):
     for path in settings_files:
         try:
-            d = json.load(open(path))
+            with open(path) as f:
+                d = json.load(f)
         except (OSError, ValueError):
             continue
         for entry in (d.get("hooks") or {}).get("PreToolUse", []):
@@ -126,12 +130,13 @@ def check(directory, hub, project):
             items.append(("smoke", False, f"smoke test could not run: {type(exc).__name__}"))
     errs = 0
     try:
-        for line in open(os.path.join(claude_home, "agent-hooks-errors.log")):
-            try:
-                t = time.mktime(time.strptime(json.loads(line)["ts"], "%Y-%m-%dT%H:%M:%SZ")) - time.timezone
-            except (ValueError, KeyError):
-                continue
-            errs += time.time() - t < 86400
+        with open(os.path.join(claude_home, "agent-hooks-errors.log")) as f:
+            for line in f:
+                try:
+                    t = calendar.timegm(time.strptime(json.loads(line)["ts"], "%Y-%m-%dT%H:%M:%SZ"))
+                except (ValueError, KeyError):
+                    continue
+                errs += time.time() - t < 86400
     except OSError:
         pass
     items.append(("errors", errs == 0, f"{errs} fail-open hook error(s) in the last 24 h" + (f" (see {claude_home}/agent-hooks-errors.log)" if errs else "")))

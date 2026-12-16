@@ -7,7 +7,7 @@ A personal hub of reusable Claude Code agents, skills, and rules. Current versio
 ```
 agents/          one .md file per agent — the factory chain and adaptive planner
 skills/          multi-step orchestrators (feature-factory, adaptive-engine, test-bootstrap, loop-engine, graph-engine, run-feedback, hub-improve)
-hooks/           reusable git hooks (block-secrets.sh)
+hooks/           block-secrets.sh (git hook) and the Claude Code agent guardrails: agent-launch-gate.py, agent-budget.py, agent-watch.py, agent-hooks-check.py + agent-hooks.sha256
 templates/       skeletons: agent-template.md, loop-template.md, loop-config-schema.yaml, graph-template.md
 diagrams/        mermaid diagrams for the chain, distribution, drift loop, loop framework, graph engine
 docs/            config-gate-guide.md, loop-guide.md, graph-guide.md, agent-budget-guide.md, and other references

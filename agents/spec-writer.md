@@ -4,7 +4,7 @@ version: 1.9.1
 hub-source: agent-hub
 description: Turns an approved user story into a technical brief. The second human checkpoint — and the most important one.
 tools: Read, Grep, Glob, Write
-scope: read-only
+scope: other
 model: sonnet
 effort: medium
 maxTurns: 30

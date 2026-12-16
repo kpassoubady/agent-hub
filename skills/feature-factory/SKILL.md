@@ -34,7 +34,7 @@ Events describe transitions that just happened. Never reconstruct a timeline fro
 
 ### Agent launch contract and monitoring
 
-Real defect: a `spec-writer` launched with `model: opus` ran 56 minutes at `xhigh` effort and was stopped by the user having written nothing; the same job later finished in about 1 minute on Sonnet. The model had been chosen per call, the call outranks the agent file's `model:` and `effort:` (they are only defaults), and nothing watched the run. Fleet data and spike results are in `llm-context/analysis/`; budgets and the stop/resume procedure are in [docs/agent-budget-guide.md](../../docs/agent-budget-guide.md).
+Real defect: a `spec-writer` launched with `model: opus` ran 56 minutes at `xhigh` effort and was stopped by the user having written nothing; the same job later finished in about 1 minute on Sonnet. The model had been chosen per call, the call outranks the agent file's `model:` and `effort:` (they are only defaults), and nothing watched the run. Budgets, the incident numbers and the stop/resume procedure are in [docs/agent-budget-guide.md](../../docs/agent-budget-guide.md).
 
 **Before every agent spawn** (each agent in the chain, each parallel builder, each retry), append one row to `00-agent-launches.md` in the state directory: agent, invocation id, model, effort, justification (or `default`), time budget, first-artifact target, output path, and trusted inputs. Then:
 

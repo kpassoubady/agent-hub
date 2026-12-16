@@ -55,20 +55,22 @@ def find_agent(agent_id):
 def load_meta(path):
     mp = path[:-len(".jsonl")] + ".meta.json"
     try:
-        return json.load(open(mp))
+        with open(mp) as f:
+            return json.load(f)
     except (OSError, ValueError):
         return {}
 
 
 def read_rows(path):
     rows = []
-    for line in open(path, errors="ignore"):
-        try:
-            r = json.loads(line)
-            r["_t"] = parse_ts(r["timestamp"])
-        except (ValueError, KeyError, TypeError):
-            continue
-        rows.append(r)
+    with open(path, errors="ignore") as f:
+        for line in f:
+            try:
+                r = json.loads(line)
+                r["_t"] = parse_ts(r["timestamp"])
+            except (ValueError, KeyError, TypeError):
+                continue
+            rows.append(r)
     rows.sort(key=lambda r: r["_t"])
     return rows
 

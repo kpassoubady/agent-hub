@@ -10,7 +10,8 @@ main session carry none and are never restricted):
                 as sensitive and refuses them in non-interactive background agents, even in bypass mode).
 
 The path is resolved with realpath (so `..` and symlinks cannot escape) and must have exactly the
-shape .../.claude/feature-factory/<slug>/03-spec.md. Fails open on malformed input, logging one content-free line to ~/.claude/agent-hooks-errors.log
+shape .../.claude/feature-factory/<slug>/03-spec.md, inside the project the session runs in (the hook input's
+`cwd` and the path's project root must be the same directory or one inside the other). Fails open on malformed input, logging one content-free line to ~/.claude/agent-hooks-errors.log
 (reported by agent-hooks-check.py).
 See docs/agent-budget-guide.md.
 """
@@ -32,10 +33,19 @@ def allow(reason):
                                              "permissionDecisionReason": reason}}))
 
 
-def state_draft_ok(path, name):
+def related(a, b):
+    try:
+        return os.path.commonpath([a, b]) in (a, b)
+    except ValueError:
+        return False
+
+
+def state_draft_ok(path, name, cwd=None):
     real = os.path.realpath(path)
     parts = real.split(os.sep)
-    return len(parts) >= 4 and parts[-1] == name and parts[-3] == "feature-factory" and parts[-4] == ".claude"
+    if not (len(parts) >= 4 and parts[-1] == name and parts[-3] == "feature-factory" and parts[-4] == ".claude"):
+        return False
+    return not cwd or related(os.path.realpath(cwd), os.sep.join(parts[:-4]) or os.sep)
 
 
 def log_error(script, exc):
@@ -57,7 +67,7 @@ def main():
             return
         if tool == "Write":
             path = (d.get("tool_input") or {}).get("file_path") or ""
-            if path and state_draft_ok(path, RESTRICTED[agent]):
+            if path and state_draft_ok(path, RESTRICTED[agent], d.get("cwd")):
                 allow(f"{agent} draft file")
                 return
             deny(f"{agent} may only Write <project>/.claude/feature-factory/<slug>/{RESTRICTED[agent]}; refused: {os.path.basename(path) or 'no path'}")

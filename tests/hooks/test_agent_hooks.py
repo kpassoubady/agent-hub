@@ -16,6 +16,11 @@ DRAFT = f"{PROJ}/.claude/feature-factory/save-rows/03-spec.md"
 SANDBOX_HOME = tempfile.mkdtemp()
 
 
+def put(path, text, mode="w"):
+    with open(path, mode) as f:
+        f.write(text)
+
+
 def run(script, payload, cwd=None, env=None):
     p = subprocess.run([sys.executable, os.path.join(HOOKS, script)], input=payload if isinstance(payload, str) else json.dumps(payload),
                        capture_output=True, text=True, cwd=cwd, env={**os.environ, "HOME": SANDBOX_HOME, **(env or {})})
@@ -92,6 +97,14 @@ class BudgetHook(unittest.TestCase):
                      f"{PROJ}/.claude/feature-factory/x/../../../03-spec.md", "", "relative/03-spec.md"):
             self.assertTrue(denied(run("agent-budget.py", write(path))[1]), path)
 
+    def test_draft_path_must_belong_to_the_session_project(self):
+        def call(cwd):
+            return run("agent-budget.py", {**write(DRAFT), "cwd": cwd})[1]
+        self.assertFalse(denied(call(PROJ)))
+        self.assertFalse(denied(call(f"{PROJ}/packages/api")))
+        self.assertFalse(denied(call("/work")))
+        self.assertTrue(denied(call("/other/project")))
+
     def test_other_tools_denied(self):
         for tool in ("Edit", "MultiEdit", "NotebookEdit", "Bash"):
             self.assertTrue(denied(run("agent-budget.py", write(DRAFT, tool=tool))[1]), tool)
@@ -159,7 +172,7 @@ class HooksCheck(unittest.TestCase):
         os.makedirs(self.dir)
         for f in FILES:
             shutil.copy(os.path.join(HOOKS, f), self.dir)
-        json.dump(WIRED, open(os.path.join(self.home, ".claude", "settings.json"), "w"))
+        put(os.path.join(self.home, ".claude", "settings.json"), json.dumps(WIRED))
         self.addCleanup(shutil.rmtree, self.home)
 
     def check(self, *args, env=None):
@@ -169,10 +182,13 @@ class HooksCheck(unittest.TestCase):
         return p.returncode, r["ok"], " | ".join(i["detail"] for i in r["items"] if not i["ok"])
 
     def test_repo_manifest_matches_the_scripts(self):
-        manifest = dict(l.split()[::-1] for l in open(os.path.join(HOOKS, "agent-hooks.sha256")))
+        with open(os.path.join(HOOKS, "agent-hooks.sha256")) as f:
+            manifest = dict(l.split()[::-1] for l in f)
         import hashlib
         for name, digest in manifest.items():
-            self.assertEqual(hashlib.sha256(open(os.path.join(HOOKS, name), "rb").read()).hexdigest(), digest,
+            with open(os.path.join(HOOKS, name), "rb") as f:
+                actual = hashlib.sha256(f.read()).hexdigest()
+            self.assertEqual(actual, digest,
                              f"{name} changed: run python3 hooks/agent-hooks-check.py --write-manifest")
 
     def test_healthy_install_passes_including_hub_comparison(self):
@@ -185,18 +201,19 @@ class HooksCheck(unittest.TestCase):
         self.assertIn("agent-budget.py MISSING", why)
 
     def test_corrupted_script_is_reported(self):
-        with open(os.path.join(self.dir, "agent-launch-gate.py"), "a") as f:
-            f.write("\n# tampered\n")
+        put(os.path.join(self.dir, "agent-launch-gate.py"), "\n# tampered\n", "a")
         self.assertIn("differs from the installed manifest", self.check()[2])
 
     def test_stale_copy_is_reported_against_the_hub(self):
         path = os.path.join(self.dir, "agent-watch.py")
-        open(path, "a").write("\n# older edit\n")
+        put(path, "\n# older edit\n", "a")
         import hashlib
         manifest = os.path.join(self.dir, "agent-hooks.sha256")
-        lines = [l for l in open(manifest) if "agent-watch.py" not in l]
-        lines.append(f"{hashlib.sha256(open(path, 'rb').read()).hexdigest()}  agent-watch.py\n")
-        open(manifest, "w").writelines(lines)
+        with open(manifest) as f:
+            lines = [l for l in f if "agent-watch.py" not in l]
+        with open(path, "rb") as f:
+            lines.append(f"{hashlib.sha256(f.read()).hexdigest()}  agent-watch.py\n")
+        put(manifest, "".join(lines))
         self.assertEqual(self.check()[0], 0)
         self.assertIn("STALE", self.check("--hub", HOOKS)[2])
 
@@ -205,16 +222,23 @@ class HooksCheck(unittest.TestCase):
         self.assertIn("agent-hooks.sha256 missing", self.check()[2])
 
     def test_unwired_hooks_are_reported(self):
-        json.dump({"hooks": {}}, open(os.path.join(self.home, ".claude", "settings.json"), "w"))
+        put(os.path.join(self.home, ".claude", "settings.json"), json.dumps({"hooks": {}}))
         why = self.check()[2]
         self.assertIn("agent-launch-gate.py NOT WIRED", why)
         self.assertIn("agent-budget.py NOT WIRED", why)
 
     def test_project_settings_count_as_wiring(self):
-        json.dump({"hooks": {}}, open(os.path.join(self.home, ".claude", "settings.json"), "w"))
+        put(os.path.join(self.home, ".claude", "settings.json"), json.dumps({"hooks": {}}))
         os.makedirs(os.path.join(self.home, ".claude"), exist_ok=True)
-        json.dump(WIRED, open(os.path.join(self.home, ".claude", "settings.local.json"), "w"))
+        put(os.path.join(self.home, ".claude", "settings.local.json"), json.dumps(WIRED))
         self.assertEqual(self.check()[:2], (0, True))
+
+    def test_error_window_is_not_shifted_by_a_dst_timezone(self):
+        ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 23.5 * 3600))
+        put(os.path.join(self.home, ".claude", "agent-hooks-errors.log"),
+            json.dumps({"ts": ts, "script": "agent-budget.py", "error": "KeyError"}) + "\n")
+        for tz in ("America/Los_Angeles", "Australia/Sydney"):
+            self.assertIn("1 fail-open hook error", self.check(env={"TZ": tz})[2], tz)
 
     def test_missing_python3_is_reported(self):
         code, ok, why = self.check(env={"PATH": "/nonexistent"})
@@ -223,10 +247,10 @@ class HooksCheck(unittest.TestCase):
 
     def test_recent_hook_errors_are_reported(self):
         line = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "script": "agent-budget.py", "error": "KeyError"}
-        open(os.path.join(self.home, ".claude", "agent-hooks-errors.log"), "w").write(json.dumps(line) + "\n")
+        put(os.path.join(self.home, ".claude", "agent-hooks-errors.log"), json.dumps(line) + "\n")
         self.assertIn("1 fail-open hook error", self.check()[2])
         old = dict(line, ts="2020-01-01T00:00:00Z")
-        open(os.path.join(self.home, ".claude", "agent-hooks-errors.log"), "w").write(json.dumps(old) + "\n")
+        put(os.path.join(self.home, ".claude", "agent-hooks-errors.log"), json.dumps(old) + "\n")
         self.assertEqual(self.check()[:2], (0, True))
 
 
