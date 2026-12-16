@@ -1,11 +1,12 @@
 ---
 name: test-verifier
-version: 1.5.0
+version: 1.5.1
 hub-source: agent-hub
 description: Adds missing acceptance tests, or cites adequate existing ones, proving the feature satisfies the user story. Test files only.
 tools: Read, Edit, Write, Bash
 scope: test
 model: sonnet
+maxTurns: 140
 inputs:
   - approved user story (with acceptance criteria)
   - approved technical brief

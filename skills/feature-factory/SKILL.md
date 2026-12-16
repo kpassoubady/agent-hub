@@ -1,6 +1,6 @@
 ---
 name: feature-factory
-version: 1.14.0
+version: 1.15.0
 hub-source: agent-hub
 description: Orchestrates the 7-agent factory chain to build a feature from idea to validated implementation, with three human checkpoints that a configurable autonomy level (`supervised`/`guided`/`autonomous`) can auto-approve when mechanical conditions hold, a batch mode that runs a roadmap on one approval in resumable segments of `--limit N` features (default 3, set per project with `workflow.batch-limit`), a blocking config gate, an environment preflight, mechanical gate/AC enforcement, a trivial-tier fast path for small features, and an automatic mechanical run-feedback scorecard at hand-off.
 ---
@@ -31,6 +31,28 @@ Record each actual agent invocation with `agent_started` / `agent_completed` and
 After Step 0 has resolved configuration and Step 1.5 has resolved the tier, append `run_metadata_recorded` with project shape, tier, and `one_off` or `batch` execution mode. At Step 5, record the test-verifier's criterion outcomes and evidence references; at Step 6, append the final validation snapshot and make `07-validator.md` reflect it. Immediately after the final validation snapshot, append `handoff_prepared` (with `stage: validation`, before validation's `stage_completed`) carrying the final disposition and `final_verification_seq`; this marks the time-to-PR-ready boundary before the scorecard runs. Step 7 then records the `feedback` stage and invokes run-feedback, followed by the `handoff` stage. Append `run_completed` after the summary is presented, pointing to the same validation event (or `null` if verification never ran). Do not emit a completion event while a stage, agent invocation, or human wait remains active.
 
 Events describe transitions that just happened. Never reconstruct a timeline from artifact presence or write events retroactively. On resume, read existing events first; if only legacy files exist, preserve them and start a `forward_only` event history as described in the contract.
+
+### Agent launch contract and monitoring
+
+Real defect: a `spec-writer` launched with `model: opus` ran 56 minutes at `xhigh` effort and was stopped by the user having written nothing; the same job later finished in about 1 minute on Sonnet. The model had been chosen per call, the call outranks the agent file's `model:` and `effort:` (they are only defaults), and nothing watched the run. Budgets, the incident numbers and the stop/resume procedure are in [docs/agent-budget-guide.md](../../docs/agent-budget-guide.md).
+
+**Before every agent spawn** (each agent in the chain, each parallel builder, each retry), append one row to `00-agent-launches.md` in the state directory: agent, invocation id, model, effort, justification (or `default`), time budget, first-artifact target, output path, and trusted inputs. Then:
+
+- **Pass no `model` and no `effort`** on the Agent call, so the agent file's frontmatter applies. Override only with a justification from the closed list `architecture | security | recovery-after-failure`, written into that row. A first attempt is never `recovery-after-failure`. Opus or an effort above `medium` also gets the tighter budget in the guide, and gets a narrow, timeboxed question rather than the whole deliverable (Sonnet drafts; Opus reviews one decision).
+- **State only what the next checkpoint approves.** Never ask an agent to re-verify an input wholesale; `01-research.md` and the approved story are trusted inputs, with at most 5 spot-checks of low-confidence claims.
+- **Run in the background** (`run_in_background: true`) any agent that can take more than a few minutes, so it can be monitored and stopped.
+- To override, put the tag in the Agent call's `description`, for example `Review the D1 state machine [override: architecture]`, and pass `model`/`effort`. The hub's launch-gate hook (`hooks/agent-launch-gate.py`, when installed) strips `model`/`effort` from any call without a valid tag and logs it to `.claude/agent-gate.log`; the rules above apply regardless of the hook.
+
+**While an agent runs, do not just wait for the completion notification.** Check progress every 1 to 2 minutes (`python3 <hub>/hooks/agent-watch.py --agent <id>` or the newest-run default, which exits 2 on a stall or an exceeded budget; otherwise read the agent's transcript tail for the time of the last response and whether the output file exists). Escalate:
+
+| Trigger | Action |
+|---|---|
+| An API request with no response for 3 minutes | Stall. Tell the user the agent, model, effort and elapsed time; `TaskStop` it, then relaunch on the default model with the saved draft (a nudge cannot reach a request that is itself stalled) |
+| 50% / 80% of the time budget | Heartbeat line, then a warning to the user |
+| Budget reached, or `maxTurns` reached | `TaskStop` (or take the partial return), salvage the output file, resume with `SendMessage` using "finish the draft now, list gaps as OPEN questions", or relaunch narrower |
+| 2x budget, or no artifact at all | Record a short postmortem note in `00-agent-launches.md` |
+
+A timeout with a partial artifact is a normal, recoverable outcome: resume from the saved file; do not restart from zero. `SendMessage` to a running background agent is delivered at its next tool round, so use it to say "write now"; use `TaskStop` for a stall.
 
 ### Step 0 — Config gate (blocking)
 
@@ -151,6 +173,9 @@ Probe for whatever the feature is plausibly going to need, based on `00-config-r
 - A DB client matching the project's declared database, if migrations or seed data are plausible for this feature
 - A deploy/preview CLI matching the project's declared platform (e.g. `wrangler`, `vercel`, `flyctl`) if the feature or its acceptance criteria are likely to need a preview/deploy step
 
+- The agent guardrail hooks. They fail open by design, so run the check that makes a silent failure loud: `python3 ~/.claude/hooks/agent-hooks-check.py --project <project root>` (add `--hub <hub path>` when the hub checkout is known). It verifies that the scripts exist, match their manifest (and the hub copy, when given), are wired in a settings file, run (python3 present, a synthetic payload behaves), and have logged no recent fail-open errors. If it exits 1, or the script itself is missing (hooks not installed), put its output in the preflight block under a prominent warning: model/effort overrides are not being stripped, spec-writer is not confined to its draft path, and stalls are caught only if you run `agent-watch.py` yourself. Do not block the run; tell the user how to fix it (re-copy `hooks/`, wire per [docs/agent-budget-guide.md](../../docs/agent-budget-guide.md)). Record the result in `00-preflight.md`.
+- The session's permission mode (the `permission_mode` shown in hook input or session context; if you cannot tell, ask the user once). Claude Code protects `.claude/`, and a background subagent can write its draft under `.claude/feature-factory/` only in `auto` mode. In any other mode, warn the user in the preflight block: "spec-writer cannot save its draft under `.claude/` in `<mode>` mode; it will return the brief and I will save `03-spec.md` myself, so a manual interrupt will lose its output." Do not block on it; consider switching to `auto` for the spec stage.
+
 Record the result — present/absent, and version if present — as one short block, and pass it as an input to `researcher` alongside the feature description. Do not block Step 1 on a missing tool; the point is to surface it as a Risk early, not to gate research on infrastructure being installed. If something needed turns out missing, `researcher` folds it into Risks (§5, `environment` category) per `agents/researcher.md`'s "Environment preflight" section, and the checkpoint at Step 2 or Step 1.5 is where the user decides whether to install it now or accept the risk and proceed.
 
 ### Step 1 — Research
@@ -188,8 +213,7 @@ Save to `02-story.md`.
 **Autonomy:** at `guided`/`autonomous`, evaluate the Checkpoint 1 conditions in [docs/autonomy-guide.md §3](../../docs/autonomy-guide.md#3-auto-approval-conditions). All hold → mark `STATUS: AUTO-APPROVED (autonomy=<level>)`, append a row to `00-approvals.md`, proceed without showing the story. Any fails → run the checkpoint as above, naming the failed condition first.
 
 ### Step 3 — Spec
-Spawn the `spec-writer` agent. Inputs: approved story + researcher's output + project CLAUDE.md.
-Save to `03-spec.md`.
+Spawn the `spec-writer` agent under the [launch contract](#agent-launch-contract-and-monitoring). Inputs: approved story + researcher's output + project CLAUDE.md, and the absolute path of `03-spec.md` in the state directory. The spec-writer writes its draft to that file itself (skeleton first, then refined in place) and also returns the brief. If the agent could not write the file (a refused Write, as in any non-`auto` mode, or standalone use), the fallback is explicit: take the brief from the agent's final message, save it as `03-spec.md` yourself with `STATUS: DRAFT` on the first line, and carry on to Checkpoint 2. A `03-spec.md` still marked `STATUS: DRAFT` after the agent stops is a partial brief: resume the agent with `SendMessage` or relaunch it with the draft, and never show it at Checkpoint 2 as final. Treat `01-research.md` as trusted input; do not instruct the agent to re-verify it.
 
 **🛑 CHECKPOINT 2 — Show the user the technical brief. Ask: approve, request changes, or reject?**
 
@@ -354,6 +378,7 @@ Hard limits to prevent thrashing:
 | Trivial-tier escalation (Step 1.5) | 1 per feature | An escalated feature does not re-attempt trivial — it runs the standard chain from that point on, no exceptions |
 | Story checkpoint | 3 | Ask if the feature is well-defined enough to proceed |
 | Spec checkpoint | 3 | Ask if the story needs to be revised |
+| Agent budget / stall (see [launch contract](#agent-launch-contract-and-monitoring)) | 2 resumes per agent invocation | Stop; show the user the partial artifact and ask whether to relaunch narrower, change model, or abandon |
 | Backend ↔ frontend handoff (sequential mode) | 3 | Pause; the brief's API design is likely wrong |
 | Backend/frontend contract-check (parallel mode) | 3 | Pause; the brief's API section is likely imprecise despite being marked `high` confidence |
 | Test failures per criterion | 3 | Pause; the brief or the criterion is likely wrong |
@@ -559,9 +584,10 @@ All intermediate outputs persist under `<project>/.claude/feature-factory/<featu
 00-approvals.md        (one row per checkpoint decision — human or auto — appended as it happens; see autonomy guide §4)
 00-config-resolved.md   (Step 0 gate output — the binding config for every later agent; carries `tier: trivial|standard` after Step 1.5)
 run-events.jsonl        (versioned append-only run, stage, agent, checkpoint, loop, and verification events)
+00-agent-launches.md    (one row per agent invocation: model, effort, justification, budget, output path — written before each spawn; see the launch contract)
 01-research.md          (includes the Suggested complexity tier field read at Step 1.5)
 02-story.md          (with STATUS: APPROVED or AUTO-APPROVED once approved — absent for a trivial-tier run unless it later escalates)
-03-spec.md           (with STATUS: APPROVED or AUTO-APPROVED once approved; includes API contract confidence — absent for a trivial-tier run unless it later escalates)
+03-spec.md           (written by spec-writer itself: STATUS: DRAFT while in progress, then APPROVED or AUTO-APPROVED once approved; includes API contract confidence — absent for a trivial-tier run unless it later escalates)
 04-backend-summary.md
 04b-contract-check.md   (only in parallel mode)
 05-frontend-summary.md
