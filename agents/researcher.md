@@ -1,11 +1,13 @@
 ---
 name: researcher
-version: 1.4.0
+version: 1.5.0
 hub-source: agent-hub
 description: Maps the relevant parts of an existing codebase before any feature work begins. Read-only.
 tools: Read, Grep, Glob
 scope: read-only
 model: sonnet
+effort: medium
+maxTurns: 80
 inputs:
   - rough feature description
   - project CLAUDE.md
@@ -70,7 +72,7 @@ This applies to any candidate mentioned in the output, not just one library pick
 A markdown document with these sections, in this order:
 
 1. **Feature area summary** — one paragraph: what code currently does in this part of the system
-2. **Relevant files** — bullet list, each entry: `path/to/file.ext — what it does, what it's called from`
+2. **Relevant files** — bullet list, each entry: `path/to/file.ext:line — what it does, what it's called from — confidence: verified|inferred`. `verified` means you read the cited lines; `inferred` means you did not. Downstream agents treat this report as trusted input and spot-check only `inferred` entries, so mark honestly
 3. **Patterns to follow** — bullet list of conventions observed in similar code
 4. **Similar features** — at least one comparable feature in the codebase, with file paths and a description of how it's structured
 5. **Risks** — categorized list: tenant isolation / timezones / retry / secrets / migrations / environment / other. `environment` covers missing tools the orchestrator's preflight reported, and any candidate library named in §3 whose peer-dependencies conflict with or couldn't be confirmed against the project's real manifest (see "Peer-dependency verification" above)
@@ -83,6 +85,7 @@ A markdown document with these sections, in this order:
    - The feature doesn't require a new dependency (nothing in §2's file list or CLAUDE.md's stack section is missing what the feature needs)
    Otherwise mark `standard`. This is a suggestion the orchestrator confirms with the user at a lightweight checkpoint — it is not itself a decision, and getting it wrong is not a failure mode; when genuinely unsure, prefer `standard`.
 9. **Open questions** — anything genuinely unclear from reading the code; *never guesses*
+10. **Do-not-read list** — paths downstream agents should not open (generated code, vendored files, real data exports, `.env*`, anything the project's CLAUDE.md forbids), so they do not spend their reads on them or touch sensitive files
 
 # Project-specific config
 

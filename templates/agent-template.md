@@ -6,6 +6,8 @@ description: <one-sentence description of what the agent does>
 tools: <comma-separated list — e.g., Read, Grep, Glob>
 scope: <read-only | backend | frontend | test | other>
 model: <haiku | sonnet | opus>
+effort: <low | medium | high>      # optional; default for this agent, a per-call value overrides it
+maxTurns: <positive int>           # optional; model responses (not tool calls) before it stops with partial output
 inputs:
   - <input 1>
   - <input 2>
