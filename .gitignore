@@ -48,3 +48,9 @@ llm-context/feedback/inbox/rejected/*
 
 # Personal Claude Code config (per-user permissions + paths)
 .claude/settings.local.json
+!llm-context/done/
+llm-context/done/*
+!llm-context/done/20261216-pr-16-review.md
+!llm-context/todos/
+llm-context/todos/*
+!llm-context/todos/20261216-pr-16-markdownlint-config-consolidation.md
