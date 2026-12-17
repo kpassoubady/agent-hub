@@ -45,12 +45,12 @@ llm-context/feedback/inbox/applied/*
 !llm-context/feedback/inbox/rejected/
 llm-context/feedback/inbox/rejected/*
 !llm-context/feedback/inbox/rejected/.gitkeep
-
-# Personal Claude Code config (per-user permissions + paths)
-.claude/settings.local.json
 !llm-context/done/
 llm-context/done/*
 !llm-context/done/20261216-pr-16-review.md
 !llm-context/todos/
 llm-context/todos/*
 !llm-context/todos/20261216-pr-16-markdownlint-config-consolidation.md
+
+# Personal Claude Code config (per-user permissions + paths)
+.claude/settings.local.json
