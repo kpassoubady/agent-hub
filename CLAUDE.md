@@ -101,11 +101,22 @@ workflow:
   autonomy: supervised | guided | autonomous  # default supervised; see docs/autonomy-guide.md
   stop-on: [...]                              # autonomous only; risk triggers that still pause
   batch-limit: 3 | <positive int> | all       # default 3; features per --batch invocation; --limit overrides
+ui-gate:                # optional; setting command opts the repo in (enforced), omitting it is warn-only
+  command: "..."        # run from repo root with the run directory as its argument; exit 0 pass, 3 auth/environment
+  trigger-paths: [...]  # diff paths that trigger the gate without a [UI] tag, e.g. [app/, components/]
+  exclude-paths: [...]  # e.g. [app/api/]
+  roles: {<role>: <authenticated route>}
+  session-dir: .auth
+  login-command: "..."  # human-run; saves <session-dir>/<role>.json
+  seed-command: "..."   # resets and seeds the test database; refuses non-test hosts
+  dev-server-command: "..."
 ```
 
 `project.shape` controls which agents run. Missing or invalid config → Step 0 blocks (it no longer assumes `full-stack`). `backend.folders` and `frontend.folders` must not overlap — the gate rejects a config where one contains the other, since each is a hard scope restriction for its builder. `build.parallel-builders` controls whether `feature-factory`'s backend/frontend step (Step 4) runs sequentially or in parallel; `auto` defers to `spec-writer`'s per-feature `API contract confidence` line.
 
 `test.fast-command` and `test.slow-command` are optional and must be configured together. With both set, configure `test.command` to select the complete suite for explicit full verification, CI, and release checks; Feature Factory always runs the fast suite and runs slow tests only when the feature's mapped coverage requires them. Without the pair, the existing `test.command` behavior is unchanged. See `docs/test-tiering-guide.md`.
+
+`ui-gate` is optional. When `command` is set, `feature-factory` requires Playwright evidence for every `[UI]` acceptance criterion and a passing gate exit before `PR_READY`; without it the gate only warns. Its commands are exempt from the Step 0 "commands resolve" check, so a repo can opt in before its scripts exist (the gate then fails closed). See `skills/feature-factory/SKILL.md` Steps 5 and 6.
 
 ## What belongs here
 

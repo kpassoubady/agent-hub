@@ -25,6 +25,8 @@ Adds agent runtime guardrails after a `spec-writer` ran 56 minutes on Opus at `x
 - `feature-factory` Step 3 hands the spec-writer its draft path and treats a `STATUS: DRAFT` file as a partial brief to resume.
 - `hub-improve-analyzer`, `run-feedback-analyzer` and `test-bootstrapper` are deliberately unchanged: none runs inside the feature-factory chain's long phases, the 7-day scan showed no long or stalled `run-feedback-analyzer` runs (15 runs, p90 3.7 min, max 5.8 min), and the other two had no runs in the scan, so there is no data to set limits from. Revisit when they have run history.
 - Patch bumps for `story-writer`, `validator`, `test-verifier`, `backend-builder`, `frontend-builder`, `planner` (frontmatter defaults only).
+- **`feature-factory` 1.15.0 → 1.16.0**: UI validation gate, opt-in per repo through a new optional `ui-gate` config section (warn-only when absent). A deterministic trigger (a `[UI]` tag in `02-story.md`, or a changed path under `ui-gate.trigger-paths` minus `exclude-paths`) requires a scoped saved-session preflight, a seeded test database and dev server, and one Playwright spec, screenshot, and `ui-results.json` entry per `[UI]` criterion. The gate runs in Step 6 before validator and `handoff_prepared`, and writes `ui-gate-result.md`. Missing evidence or a failed assertion loops back to the builder under the validator Critical limit; an auth or environment failure is `PENDING`. Evidence goes stale only when the tested tree changes. Bypassing the gate requires a named human decision listing the `[UI]` criteria accepted unverified.
+- **`run-feedback` and `run-feedback-analyzer` 0.2.0 → 0.3.0**: append to `08-feedback.md` instead of overwriting, and summarise `ui-gate-result.md`.
 
 ## [0.19.0] — 2026-12-12
 
