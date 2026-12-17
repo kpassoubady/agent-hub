@@ -2,7 +2,7 @@
 
 All notable changes to this hub are recorded here. Hub follows semver; each agent file also carries its own `version:` in frontmatter for finer-grained tracking.
 
-## [0.20.0] — 2026-12-15
+## [0.20.0] — Unreleased
 
 Adds agent runtime guardrails after a `spec-writer` ran 56 minutes on Opus at `xhigh` effort and returned nothing. Markdown rules and agent defaults, plus enforcement hooks and a transcript watchdog (Claude Code only). Not yet tagged or published.
 
