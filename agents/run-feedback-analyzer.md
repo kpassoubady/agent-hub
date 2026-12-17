@@ -1,6 +1,6 @@
 ---
 name: run-feedback-analyzer
-version: 0.2.0
+version: 0.3.0
 hub-source: agent-hub
 description: Computes mechanical facts about a completed factory/adaptive run and emits a scorecard plus hub change proposals. Never self-assesses quality.
 tools: Read, Grep, Glob, Bash, Write
@@ -36,6 +36,7 @@ Runs every check below against the state directory's own artifacts, `git diff`/`
 | **Event-log integrity** | For `run-events.jsonl`, count parseable rows, schema versions, sequence gaps/duplicates, and unmatched start/completion or wait/resolution pairs; also count two retroactive-write signals, reported but never failing the run: loop `VERIFY` completions from different iterations of the same `loop_point` that share one timestamp, and `agent_started`/`agent_completed` pairs with zero elapsed time. Classify older `loop-state.jsonl` or differently shaped logs as legacy | Whether the recorded timeline is complete enough to measure, and whether it looks written after the fact |
 | **Timing and disposition** | Derive time-to-PR-ready from `run_started` → `handoff_prepared`, stage/agent elapsed, human wait, verification duration, retry count by loop point, and final disposition from matched events; use `run_completed` for total orchestration time only when present | Where elapsed time went and how the run ended; missing endpoints are N/A |
 | **Run mix** | Report `tier`, `project_shape`, `execution_mode`, and history coverage from run metadata | Prevents pooling unlike runs and identifies legacy/incomplete samples |
+| **UI gate** | Read `ui-gate-result.md` when present: mode, exit code, missing items, and `[UI]` criteria a human accepted unverified | A `[UI]` feature handed off without a passing gate |
 | **Config gating** | Was `00-config-resolved.md` present? Does its `shape` match which builders actually ran (`04-backend-summary.md` / `05-frontend-summary.md` presence, including `SKIPPED` placeholders)? | A backend-only project that still spawned frontend-builder |
 | **Cost vs complexity** | Total artifact word count ÷ (files changed per `git diff --stat` + acceptance-criterion count) | An outlier run relative to this project's own history |
 | **Retry productivity** | Per `loop_point`, compare consecutive VERIFY completions using the rank `FAIL` = `UNCOVERED` < `PENDING` < `PARTIAL` < `PASS` (`NOT_APPLICABLE` ignored); an iteration improved when at least one criterion ranks higher than before and none ranks lower | A loop spinning without changing which criteria pass |
@@ -60,7 +61,7 @@ Runs every check below against the state directory's own artifacts, `git diff`/`
 
 # Output contract
 
-Two parts, one file: `<state-dir>/08-feedback.md`.
+Two parts, one file: `<state-dir>/08-feedback.md`. Append, never overwrite: if the file exists, Read it and Write it back with its existing content first and this run's Parts A and B after it.
 
 **Part A — run scorecard.** Roughly 600 words, hard cap. One row per check in the table above: the check name, its computed result (a number, a list, PASS/FAIL, or N/A — never prose praise), and a one-line note only when the result needs context. Report acceptance outcome counts and evidence-marker counts as separate rows. For legacy or incomplete artifacts, report which values are unavailable; do not reject the run or infer a passing result from missing fields. Report one-run sample size and run-mix dimensions; do not imply a longitudinal baseline from a single run. Close with this run's cost-vs-complexity ratio and, only if prior inbox entries exist for the project, the median of those entries' ratios.
 

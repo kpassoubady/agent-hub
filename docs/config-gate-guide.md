@@ -110,6 +110,9 @@ The gate checks all of the following and reports every failure at once, each wit
 | Parallel flag is known | `build.parallel-builders` is set to something other than `auto`/`always`/`never` |
 | Autonomy is known | `workflow.autonomy` is not `supervised`/`guided`/`autonomous`, or `workflow.stop-on` names something outside the risk-trigger vocabulary (see [autonomy-guide.md](autonomy-guide.md)) |
 | Batch limit is known | `workflow.batch-limit` is set to something other than a positive integer or `all` |
+| UI gate is well-formed | `ui-gate` is set but `command` or `roles` is empty, `trigger-paths`/`exclude-paths` is not a list, or a role's route does not start with `/` |
+
+`ui-gate.*` commands are exempt from "Commands resolve": a repo opts in before its gate scripts exist, and a missing script fails closed at the gate, not at Step 0.
 
 Note what is *not* on this list: the gate does not run your test suite. It checks that the command **exists**, not that it passes. Verifying behaviour is the test-verifier's job.
 
