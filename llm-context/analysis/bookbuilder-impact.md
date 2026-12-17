@@ -1,6 +1,6 @@
 # Will the Hub Agents Simplify Bookbuilder's Roadmap?
 
-**Question asked:** Does the agent hub (see [00-agent-hub-plan.md](../plan/00-agent-hub-plan.md)) actually help bookbuilder ship the roadmap at [bookbuilder/llm-context/roadmap/roadmap-1.md](/Users/kangs/code/github/bookbuilder/llm-context/roadmap/roadmap-1.md)?
+**Question asked:** Does the agent hub (see [00-agent-hub-plan.md](../plan/00-agent-hub-plan.md)) actually help bookbuilder ship the roadmap at [bookbuilder/llm-context/roadmap/roadmap-1.md](~/code/github/bookbuilder/llm-context/roadmap/roadmap-1.md)?
 
 **Short answer:** Yes — strongly. Bookbuilder's roadmap is exactly the shape the 7-agent factory was designed for: many medium-sized features, each with a clear backend/frontend split, that need disciplined story → spec → build → verify cycles. Without the chain, the roadmap is 24 months of vibe-coding risk. With it, each feature becomes a repeatable assembly line.
 

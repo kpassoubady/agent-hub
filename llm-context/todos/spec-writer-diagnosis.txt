@@ -3,7 +3,7 @@
 === meta: agent-a5422ed22c6e45d65 (15:32) ===
 {"agentType":"researcher","isBuiltIn":false,"launchedOnNamedModel":true,"description":"Research E01-S02 codebase mapping","toolUseId":"toolu_013J7FDDy6rgsqYGTfWKfQ7s","spawnDepth":1,"requestShape":"background","requestNonInteractive":true,"model":"sonnet","pickedEffortModel":"claude-sonnet-5-5","finished":true}
 === summary: 17:10 agent ===
-file: /Users/kangs/.claude/projects/-Users-kangs-code-github-InvoiceGen/cdb0aa21-92da-4e95-b765-f16992fc9fc3/subagents/agent-aeecdaa056fa86343.jsonl
+file: <claude-projects>/<session-dir>/subagents/agent-aeecdaa056fa86343.jsonl
 first: 2026-12-15T00:14:28.801Z last: 2026-12-15T01:10:29.881Z duration_min: 56.0 events: 419
 models: {'claude-opus-5-5': 115}
 kinds: {'user': 85, 'attachment': 164, 'api-request-shape': 1, 'api-request': 54, 'assistant': 115}
@@ -29,7 +29,7 @@ largest gaps:
       21s  2026-12-15T00:31:10.992Z api-request  -> 2026-12-15T00:31:32.393Z assistant 
 
 === summary: 15:32 agent ===
-file: /Users/kangs/.claude/projects/-Users-kangs-code-github-InvoiceGen/cdb0aa21-92da-4e95-b765-f16992fc9fc3/subagents/agent-a5422ed22c6e45d65.jsonl
+file: <claude-projects>/<session-dir>/subagents/agent-a5422ed22c6e45d65.jsonl
 first: 2026-12-14T23:28:34.696Z last: 2026-12-14T23:32:27.559Z duration_min: 3.9 events: 302
 models: {'claude-sonnet-5-5': 82}
 kinds: {'user': 71, 'attachment': 132, 'api-request-shape': 1, 'api-request': 16, 'assistant': 82}
@@ -55,7 +55,7 @@ largest gaps:
        1s  2026-12-14T23:28:46.226Z assistant  -> 2026-12-14T23:28:47.290Z assistant Grep
 
 === summary: parent session ===
-file: /Users/kangs/.claude/projects/-Users-kangs-code-github-InvoiceGen/cdb0aa21-92da-4e95-b765-f16992fc9fc3.jsonl
+file: <claude-projects>/<session-dir>.jsonl
 first: 2026-12-14T23:17:43.717Z last: 2026-12-15T01:24:54.388Z duration_min: 127.2 events: 206
 models: {'claude-sonnet-5-5': 65}
 kinds: {'queue-operation': 10, 'attachment': 78, 'user': 30, 'api-request-shape': 1, 'api-request': 22, 'assistant': 65}

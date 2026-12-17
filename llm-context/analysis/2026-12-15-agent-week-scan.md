@@ -1,6 +1,6 @@
 # Seven-day subagent scan (2026-12-08 to 2026-12-15)
 
-Method: `2026-12-15-agent-week-scan.py` reads every transcript under `~/.claude/projects/*/*/subagents/` and `~/.claude/projects/*/*.jsonl` modified in the last 7 days. Content-free: timestamps, ids, tool names, model, effort, deduplicated usage. Tool calls counted once by `tool_use` id. "Unanswered request" = an `api-request` row with no assistant response before the next request.
+Method: a local, read-only scan (script kept outside the hub) reads every transcript under `~/.claude/projects/*/*/subagents/` and `~/.claude/projects/*/*.jsonl` modified in the last 7 days. Content-free: timestamps, ids, tool names, model, effort, deduplicated usage. Tool calls counted once by `tool_use` id. "Unanswered request" = an `api-request` row with no assistant response before the next request.
 
 Scope: 143 subagent runs and 25 main sessions, two projects (tenant-hub, InvoiceGen). Both are the same user's machine, so this is one user's workload, not a general sample.
 
