@@ -43,6 +43,8 @@ The hub still never pushes or opens a PR at any level.
 
 A criterion marked `PENDING` because an external environment is unavailable, or `PARTIAL` only because such a check is still pending, is not retried as if it failed, is not sent back to the builders, and does not block unrelated local checks. It remains pending through validation and prevents `PR_READY`; if a human explicitly accepts the gap, use `HANDOFF_WITH_ACCEPTED_GAPS` without changing the criterion outcome.
 
+The UI gate (feature-factory Step 6) blocks `PR_READY` only in repos that set `ui-gate.command`; elsewhere it warns and records. A gate failure for missing evidence or a failed assertion is a validator Critical and loops back to the builder under the same limit (then H4). An auth or environment failure makes the `[UI]` criteria `PENDING` and does not loop. A saved login session that fails the UI preflight pauses the run at every level until the user re-runs the login command (only the user enters the code); with no re-login in the session the run ends `NOT_READY` and `RESUME.md` says how to resume. Handing off past the gate takes a named human `accepted_with_gaps` decision listing each `[UI]` criterion accepted unverified; nothing auto-approves it.
+
 ## 3. Auto-approval conditions
 
 **Risk triggers** are a fixed vocabulary: `migration`, `new-dependency`, `auth-security`, `breaking-contract`, `tenant-isolation`, `secrets`, `environment-missing`. `spec-writer` declares them in its `Risk triggers` line (agents/spec-writer.md); for Checkpoint 1 the orchestrator reads them off the researcher's §5 Risks categories (`migrations`, `tenant isolation`, `secrets`, `environment`) and §3/§2 for a needed new dependency.
