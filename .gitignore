@@ -31,9 +31,8 @@ __pycache__/
 node_modules/
 .venv/
 venv/
-llm-context/
-!llm-context/
-llm-context/*
+
+# llm-context: working notes are tracked; per-run feedback output and raw transcripts stay local
 !llm-context/feedback/
 llm-context/feedback/*
 !llm-context/feedback/inbox/
@@ -45,12 +44,7 @@ llm-context/feedback/inbox/applied/*
 !llm-context/feedback/inbox/rejected/
 llm-context/feedback/inbox/rejected/*
 !llm-context/feedback/inbox/rejected/.gitkeep
-!llm-context/done/
-llm-context/done/*
-!llm-context/done/20261216-pr-16-review.md
-!llm-context/todos/
-llm-context/todos/*
-!llm-context/todos/20261216-pr-16-markdownlint-config-consolidation.md
+llm-context/**/*transcripts*
 
 # Personal Claude Code config (per-user permissions + paths)
 .claude/settings.local.json
