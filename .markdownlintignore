@@ -8,3 +8,4 @@ coverage/
 .nuxt/
 .cache/
 .DS_Store
+llm-context/
