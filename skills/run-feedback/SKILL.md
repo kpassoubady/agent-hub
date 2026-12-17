@@ -1,6 +1,6 @@
 ---
 name: run-feedback
-version: 0.2.0
+version: 0.3.0
 hub-source: agent-hub
 description: Runs mechanical checks against a just-completed feature-factory or adaptive-engine run and emits a scorecard plus hub change proposals, filed to the hub's feedback inbox when it's present locally.
 ---
@@ -33,7 +33,7 @@ Spawn `run-feedback-analyzer`. Inputs: the state directory, the source requireme
 
 ## Step 3 — Report
 
-The agent writes `<state-dir>/08-feedback.md`. Show the caller **Part A only** — the ~600-word scorecard — inline, at whichever checkpoint invoked this skill. It reports each final acceptance outcome separately from evidence-marker checks and labels timing fields unavailable when history is legacy or incomplete. Do not make the human open a file to see it.
+The agent appends to `<state-dir>/08-feedback.md`, preserving anything already in it, and summarises `ui-gate-result.md` when present. Show the caller **Part A only** — the ~600-word scorecard — inline, at whichever checkpoint invoked this skill. It reports each final acceptance outcome separately from evidence-marker checks and labels timing fields unavailable when history is legacy or incomplete. Do not make the human open a file to see it.
 
 If Part B has any entries, say how many and name their `Target` files, but do not inline the full entries — those are for the inbox, not the checkpoint. Tell the caller whether an inbox entry was written (and its path), or show the fallback copy command if the hub wasn't discoverable locally (see `agents/run-feedback-analyzer.md`'s Output contract).
 
@@ -59,7 +59,7 @@ Both callers fold Part A into their existing checkpoint summary rather than pres
 Writes exactly:
 
 ```
-<state-dir>/08-feedback.md                                              (Part A + Part B)
+<state-dir>/08-feedback.md                                              (Part A + Part B, appended)
 <hub-root>/llm-context/feedback/inbox/<project>-<feature-slug>-<date>.md   (Part B only, when the hub is discoverable locally)
 ```
 

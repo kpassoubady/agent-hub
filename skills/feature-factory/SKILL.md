@@ -1,6 +1,6 @@
 ---
 name: feature-factory
-version: 1.15.0
+version: 1.16.0
 hub-source: agent-hub
 description: Orchestrates the 7-agent factory chain to build a feature from idea to validated implementation, with three human checkpoints that a configurable autonomy level (`supervised`/`guided`/`autonomous`) can auto-approve when mechanical conditions hold, a batch mode that runs a roadmap on one approval in resumable segments of `--limit N` features (default 3, set per project with `workflow.batch-limit`), a blocking config gate, an environment preflight, mechanical gate/AC enforcement, a trivial-tier fast path for small features, and an automatic mechanical run-feedback scorecard at hand-off.
 ---
@@ -28,7 +28,7 @@ For every run, append events to `run-events.jsonl` using the [Run Event Contract
 
 Record each actual agent invocation with `agent_started` / `agent_completed` and a unique `invocation_id` (including each parallel builder and retry). Before showing a checkpoint that waits for the user, append `checkpoint_wait_started`; immediately after the response, append `checkpoint_resolved`. Auto-approval records `auto_approved` without a wait event. A request for changes resolves that checkpoint attempt as `changes_requested`; the later approval is a separate resolution. Record loop phases and iterations per the loop-engine contract, not as ad-hoc phase/result strings. Wrap each verification pass in `verification_started`, appended before the pass's first gate or agent starts, and `verification_completed` when it returns, sharing a `verification_id` unique within the run (for example `test-verification-1`, `validation-2`). A Step 5 pass is the orchestrator-owned gates plus test-verifier; a Step 6 pass is one validator run, plus the gate re-run before it after a loop-back. Each re-run after a builder loop-back is a new pass with a new ID.
 
-After Step 0 has resolved configuration and Step 1.5 has resolved the tier, append `run_metadata_recorded` with project shape, tier, and `one_off` or `batch` execution mode. At Step 5, record the test-verifier's criterion outcomes and evidence references; at Step 6, append the final validation snapshot and make `07-validator.md` reflect it. Immediately after the final validation snapshot, append `handoff_prepared` (with `stage: validation`, before validation's `stage_completed`) carrying the final disposition and `final_verification_seq`; this marks the time-to-PR-ready boundary before the scorecard runs. Step 7 then records the `feedback` stage and invokes run-feedback, followed by the `handoff` stage. Append `run_completed` after the summary is presented, pointing to the same validation event (or `null` if verification never ran). Do not emit a completion event while a stage, agent invocation, or human wait remains active.
+After Step 0 has resolved configuration and Step 1.5 has resolved the tier, append `run_metadata_recorded` with project shape, tier, and `one_off` or `batch` execution mode. At Step 5, record the test-verifier's criterion outcomes and evidence references; at Step 6, append the final validation snapshot and make `07-validator.md` reflect it. Immediately after the final validation snapshot (which includes the UI gate result when the gate ran; see Step 6), append `handoff_prepared` (with `stage: validation`, before validation's `stage_completed`) carrying the final disposition and `final_verification_seq`; this marks the time-to-PR-ready boundary before the scorecard runs. Step 7 then records the `feedback` stage and invokes run-feedback, followed by the `handoff` stage. Append `run_completed` after the summary is presented, pointing to the same validation event (or `null` if verification never ran). Do not emit a completion event while a stage, agent invocation, or human wait remains active.
 
 Events describe transitions that just happened. Never reconstruct a timeline from artifact presence or write events retroactively. On resume, read existing events first; if only legacy files exist, preserve them and start a `forward_only` event history as described in the contract.
 
@@ -90,6 +90,9 @@ If the detector is unavailable (hub path unknown, script missing), hand-write a 
 | Parallel flag is known | `build.parallel-builders` is set and is not `auto` \| `always` \| `never` |
 | Autonomy is known | `workflow.autonomy` is set and is not `supervised` \| `guided` \| `autonomous`, or `workflow.stop-on` contains anything outside the risk-trigger vocabulary in [docs/autonomy-guide.md](../../docs/autonomy-guide.md#3-auto-approval-conditions) |
 | Batch limit is known | `workflow.batch-limit` is set and is not a positive integer or `all` |
+| UI gate is well-formed | `ui-gate` is set but `command` or `roles` is empty, `trigger-paths`/`exclude-paths` is not a list, or a role's route does not start with `/` |
+
+`ui-gate.*` commands are exempt from "Commands resolve": a repo opts in before its gate scripts exist, and a missing script fails closed at the gate (Step 6), not here.
 
 If `test.command` (or any configured `*-command` key) resolves to a placeholder rather than a real command — `agent-hub-detect.sh`'s own fallback text (`echo 'no test command configured'`), or a `REPLACE_ME` folder it couldn't confirm — treat that the same as failing the "commands resolve" check: **fail, do not proceed.** Point the user at the `test-bootstrap` skill to install a real framework and smoke test first, then re-run Step 0. A chain that "passes" tests by running `echo` is worse than one that visibly has no tests, because the coverage report and validator will both report green.
 
@@ -137,6 +140,7 @@ build.parallel-builders: auto
 autonomy: guided            # resolved: --autonomy flag > workflow.autonomy > supervised
 stop-on: migration, auth-security, secrets, tenant-isolation, environment-missing
 batch-limit: 3              # resolved: --limit flag > workflow.batch-limit > 3 (batch mode only)
+ui-gate: warn-only          # enforced when ui-gate.command is set; then also list every ui-gate.* key
 ```
 
 **Every downstream agent reads this file, not the YAML.** That is what makes Step 0 binding rather than advisory. It also means each command string is resolved and validated exactly once instead of being re-derived by the researcher, the spec-writer, and both builders. Always record `test.command` and both tier fields; write `not configured` for the fast/slow pair when absent. If configured, the pair must exist together and `test.command` must select the full suite. See [test tiering](../../docs/test-tiering-guide.md) for selection and reporting rules.
@@ -333,28 +337,60 @@ Max 3 fix attempts per `FAIL` or builder-fixable `PARTIAL` criterion; an environ
 
 Record evidence source separately from outcome: `mock`, `local_infrastructure`, `platform_preview`, `live_integration`, `static_analysis`, or `manual_review`. If a required external environment is unavailable, record the named pending check and owner; mocks do not establish live or preview verification. A missing environment leaves the criterion `PENDING` or `PARTIAL`, not `PASS`. Never record credential or secret values.
 
+#### UI validation (`[UI]` criteria)
+
+Every UI setting comes from the `ui-gate` keys in `00-config-resolved.md` (schema in `CLAUDE.md`); nothing here is project-specific.
+
+**Mode.** `enforced` when `ui-gate.command` is set: the repo has opted in and the gate blocks `PR_READY`. `warn-only` otherwise: when the trigger fires, record `UI gate: not configured` and the `[UI]` criteria in `ui-gate-result.md` and the Checkpoint 3 summary, then verify as before. Nothing below blocks a warn-only run.
+
+**Trigger**, computed by the orchestrator, never judged by an agent. It fires when either holds:
+- any acceptance-criterion line in `02-story.md` contains the literal tag `[UI]`; or
+- `git diff --name-only <base-sha>` (working tree included) lists a path under `ui-gate.trigger-paths` that is not under `ui-gate.exclude-paths`. Exclude route handlers (for example `app/api/`); the story tag still catches real UI work.
+
+`<base-sha>` is HEAD when the feature's run starts; record it in `00-preflight.md`. A trivial-tier run has no `02-story.md`, so only the diff trigger applies. If neither holds, skip the UI step and the gate.
+
+**Builder step (enforced mode).** When the trigger fires, the builder that owns the UI change does this before test-verifier runs:
+1. **Roles.** Use only the configured roles the `[UI]` criteria exercise: those named in a `[UI]` line or in the story's UI checks table. If none is named, use every configured role.
+2. **Preflight.** For each of those roles, load its configured authenticated route with the saved session `<ui-gate.session-dir>/<role>.json`. If it redirects to login, **pause and ask the user to run `ui-gate.login-command` for that role.** Only the user enters the code; agents never receive, type, request, or relay it. With no re-login in this session, the `[UI]` criteria are `PENDING`, the run ends `NOT_READY`, and `RESUME.md` (the batch's, or the run directory's for a one-off run) says to re-run the login command and resume. Record the result in `00-preflight.md`.
+3. **Environment.** Run `ui-gate.seed-command` (resets and seeds the test database; it must refuse a non-test host), then start `ui-gate.dev-server-command` in the background and stop it after the specs. The server counts as started only when it answers on the spec base URL before the spec runner's timeout; a port conflict or a server that exits early is a failed start. Stop it by its process group when the specs finish, including after a failure. If either fails, the `[UI]` criteria are `PENDING`, not a builder fix.
+4. **Specs.** Write one Playwright spec per `[UI]` criterion and run each against that server.
+5. **Evidence** in the run directory: the spec (`ui/AC<n>.spec.ts`), `screenshots/AC<n>.png`, and `ui-results.json` with one entry per criterion: `criterion`, `status`, `spec`, `screenshot`, `timestamp`, `commit_sha` (HEAD at the run), and `tree`, the hash of the tested working tree:
+   ```bash
+   tmp=$(mktemp -u) && cp "$(git rev-parse --git-path index)" "$tmp" && GIT_INDEX_FILE=$tmp git add -A && GIT_INDEX_FILE=$tmp git write-tree; rm -f "$tmp"
+   ```
+   Evidence is stale only when the tested tree changed: `git diff-tree -r --name-only <tree> <current tree>` lists a trigger path (minus exclusions). Committing the same tree, such as the feature's own batch commit, does not stale it.
+6. **Only the spec run counts.** Static markup checks, unit tests, and code reading never satisfy a `[UI]` criterion, and the builder must not list them as UI verification. A `[UI]` criterion's outcome comes from its `ui-results.json` entry and the gate.
+
 #### Mechanical AC roll-up rule
 
 `PASS` on an acceptance criterion is a claim that every sub-check behind it actually ran and actually enforces something — this is checked mechanically, not by vibes. **A required sub-check that cites a gate reported `UNENFORCED` makes the criterion `PARTIAL`. A required sub-check whose evidence is self-labelled `synthetic`, `reused`, `not executed`, or `pending` makes it `PARTIAL` when other relevant checks passed, otherwise `PENDING` (the check is waiting on a named environment and owner) or `UNCOVERED` (it can't be tested with the available framework). None of these is ever `PASS`** — regardless of how many other sub-checks for that criterion are solid, and regardless of what label test-verifier's report or `07-validator.md` originally attached to it. This is the same rule `agents/test-verifier.md` and `agents/validator.md` apply. The orchestrator does not pass a `PARTIAL` or `PENDING` criterion through to Checkpoint 3 as if it were a `PASS`; it stays visible as open work until fixed or the user explicitly accepts it as a known gap.
 
 ### Step 6 — Validate
-Spawn `validator`. Inputs: story + brief + both builder summaries + changed-file diff or file list + test-verifier's coverage report from Step 5 + orchestrator-owned gate evidence when present.
+
+**UI gate (enforced mode, trigger fired).** In every Step 6 pass, after `verification_started` and before validator, run `<ui-gate.command> <run-dir>` from the target repo root. Write `ui-gate-result.md` in the run directory: exit code, timestamp, the `tree` checked, and the printed missing items. That file is the gate's own artifact; `08-feedback.md` only summarises it. Pass it to validator as orchestrator-owned gate evidence. By exit code:
+- `0`: passed.
+- `3`, or the script is missing or not executable: auth or environment failure. The affected `[UI]` criteria are `PENDING`, with no builder loop, and the run cannot be `PR_READY`. This is the fail-closed case for an opted-in repo whose gate script does not exist yet.
+- any other non-zero (missing evidence or a failed assertion): a Critical finding against the named criteria. Loop back to the builder under the validator Critical limit; the builder re-runs the UI step, then the next pass re-runs the orchestrator-owned gates, the UI gate, and validator.
+
+Because the gate runs inside the pass, the final `verification_completed` and `handoff_prepared` carry the disposition the run ends with.
+
+Spawn `validator`. Inputs: story + brief + both builder summaries + changed-file diff or file list + test-verifier's coverage report from Step 5 + orchestrator-owned gate evidence when present, including `ui-gate-result.md`.
 Save to `07-validator.md` — this is now the single file holding both the coverage report and the gap analysis (see `agents/validator.md`'s "Output contract").
 
-`validator` re-derives each criterion's verdict from the evidence text rather than trusting test-verifier's label (see `agents/validator.md`'s "Mechanical AC roll-up rule"), checks the gate-owner plan and evidence, and files a Critical finding for any gate cited as evidence with no negative control on record. Preserve one row per criterion, with its outcome, evidence references/source categories, and any pending check/owner; do not replace rows with ranges. Append `verification_started` immediately before spawning validator (on a loop-back re-run, before the gate re-run; see Step 5) and, after each validator result, `verification_completed` with `report_ref: 07-validator.md` and the same outcomes as the report. The last one is the final validation snapshot; `handoff_prepared` and `run_completed` both point to that event. Treat findings the same as any other:
+`validator` re-derives each criterion's verdict from the evidence text rather than trusting test-verifier's label (see `agents/validator.md`'s "Mechanical AC roll-up rule"), checks the gate-owner plan and evidence, and files a Critical finding for any gate cited as evidence with no negative control on record. Preserve one row per criterion, with its outcome, evidence references/source categories, and any pending check/owner; do not replace rows with ranges. Append `verification_started` immediately before the pass's first gate: the UI gate when it runs, otherwise validator (on a loop-back re-run, before the gate re-run; see Step 5) and, after each validator result, `verification_completed` with `report_ref: 07-validator.md` and the same outcomes as the report. The last one is the final validation snapshot; `handoff_prepared` and `run_completed` both point to that event. Treat findings the same as any other:
 
 Handle findings:
 - **Critical**: loop back to the appropriate builder. After the fix, re-run the orchestrator-owned gates (see Step 5), then validator. Repeat until no builder-fixable Critical findings remain. A Critical finding whose only gap is an environment-pending check (see Step 5) is not sent to a builder; it stays open in `07-validator.md` and the Checkpoint 3 summary, and keeps the run from `PR_READY`.
 - **Important**: present to user. Ask: fix now (loop) or accept (continue, where the existing workflow permits)? If a gap is accepted, resolve that checkpoint as `accepted_with_gaps` and list the criterion IDs; keep their outcomes `PARTIAL`/`PENDING`/`FAIL` as actually verified. Hard stops remain hard stops. At `guided`/`autonomous`: run one automatic fix round (counts against the validator loop limit); anything still open is listed in the Checkpoint 3 summary rather than blocking.
 - **Minor**: report only. User reviews at the final checkpoint.
 
+Decide the disposition here, then append `handoff_prepared`. Set `PR_READY` only when every in-scope criterion is `PASS` or `NOT_APPLICABLE` (with its reason), required gates are enforced, and, in enforced mode with the UI trigger fired, the last UI gate run exited 0. Use `HANDOFF_WITH_ACCEPTED_GAPS` only after the explicit human resolution. To hand off past a failed or `PENDING` UI gate, that resolution must be a named human decision listing each `[UI]` criterion accepted unverified, recorded in `00-approvals.md` and the Checkpoint 3 summary. There is no blanket waiver, and no autonomy level auto-approves it. Otherwise a completed handoff with unresolved or failed work is `NOT_READY`.
+
 ### Step 7 — Hand off
 
-Before presenting Checkpoint 3, invoke the [run-feedback skill](../run-feedback/SKILL.md) against this feature's state directory. It writes `08-feedback.md` (mechanical checks only — event-log integrity, timing, acceptance outcomes, evidence markers/sources, gate enforceability, and the rest of its check table) and, when the hub is present locally, files any hub-actionable finding to its feedback inbox. Fold its ~600-word Part A scorecard into the Checkpoint 3 summary below as one more section — do not present it as a separate checkpoint, and do not let the chain block on anything it finds (that's `validator`'s job, already done in Step 6).
+Before presenting Checkpoint 3, invoke the [run-feedback skill](../run-feedback/SKILL.md) against this feature's state directory. It appends its section to `08-feedback.md`, including a summary of `ui-gate-result.md` when present (mechanical checks only — event-log integrity, timing, acceptance outcomes, evidence markers/sources, gate enforceability, and the rest of its check table) and, when the hub is present locally, files any hub-actionable finding to its feedback inbox. Fold its ~600-word Part A scorecard into the Checkpoint 3 summary below as one more section — do not present it as a separate checkpoint, and do not let the chain block on anything it finds (that's `validator`'s job, already done in Step 6).
 
 The scorecard reports time-to-PR-ready, agent invocation time, human wait, stage/verification durations, retry counts, and final disposition only when the event stream supports them. It separately reports the final per-criterion outcome counts and evidence-marker scan. A clean marker scan is never an acceptance result. Legacy or incomplete history is labeled as such rather than treated as a failed run or a complete baseline.
-
-Set `PR_READY` only when every in-scope criterion is `PASS` or `NOT_APPLICABLE` (with its reason) and required gates are enforced; use `HANDOFF_WITH_ACCEPTED_GAPS` only after the explicit human resolution; otherwise a completed handoff with unresolved or failed work is `NOT_READY`.
 
 **🛑 CHECKPOINT 3 — Summarize for the user:**
 - Final disposition: `PR_READY`, `HANDOFF_WITH_ACCEPTED_GAPS`, `NOT_READY`, or `STOPPED`
@@ -363,6 +399,7 @@ Set `PR_READY` only when every in-scope criterion is `PASS` or `NOT_APPLICABLE` 
 - Files changed (count + folder breakdown)
 - Tests added (count + acceptance criteria covered), listing each criterion that is not `PASS` with its outcome and any pending check and owner
 - Validator findings still open (with the user's accept/defer choices)
+- UI gate, from `ui-gate-result.md`: mode, then skipped, passed, `PENDING`, or failed, plus any `[UI]` criteria a human accepted unverified
 - Run-feedback's scorecard (Part A of `08-feedback.md`), plus a note naming how many Part B hub-change proposals exist and whether they were filed to the hub's inbox
 - The local branch name and a suggested PR title
 
@@ -382,7 +419,7 @@ Hard limits to prevent thrashing:
 | Backend ↔ frontend handoff (sequential mode) | 3 | Pause; the brief's API design is likely wrong |
 | Backend/frontend contract-check (parallel mode) | 3 | Pause; the brief's API section is likely imprecise despite being marked `high` confidence |
 | Test failures per criterion | 3 | Pause; the brief or the criterion is likely wrong |
-| Validator critical findings | 3 | Pause; something fundamental is off |
+| Validator critical findings (including UI gate failures) | 3 | Pause; something fundamental is off |
 
 When a limit hits, do not push past it. Stop and surface the question to the user.
 
@@ -594,7 +631,11 @@ run-events.jsonl        (versioned append-only run, stage, agent, checkpoint, lo
 05-frontend-feedback.md  (only in sequential mode, if there was a mismatch)
 06-orchestrator-evidence.md (only when the orchestrator owns verification gates; sanitized positive and negative-control evidence; a new section is appended after each Step 5/6 builder loop-back)
 07-validator.md       (test-verifier's coverage report + validator's findings — no separate 06-coverage.md; see Step 5/6)
-08-feedback.md        (run-feedback's mechanical scorecard + hub change proposals — see Step 7)
+08-feedback.md        (run-feedback's mechanical scorecard + hub change proposals, appended; summarises ui-gate-result.md — see Step 7)
+ui-gate-result.md     (only when the UI trigger fired: gate mode, exit code, tree checked, missing items — see Step 6)
+ui/AC<n>.spec.ts      (only when the UI trigger fired: one Playwright spec per [UI] criterion)
+screenshots/AC<n>.png (only when the UI trigger fired)
+ui-results.json       (only when the UI trigger fired: per-criterion status, paths, timestamp, commit SHA, tested tree)
 ```
 
 There is no `graph-state.json`. Step 4's node status and fan-in result live in this same listing — `04-backend-summary.md` present means backend-builder finished, `04b-contract-check.md` present (and its verdict) is the fan-in result — per graph-engine's "State tracking" section (`skills/graph-engine/SKILL.md`), which dropped the separate state file after it was found recording 2 of 7 nodes in one real run and, in another, contradicting the coverage report it was supposed to summarize. `run-events.jsonl` is the canonical timeline and loop log. Existing `loop-state.jsonl` files are legacy input only; never rewrite them.
