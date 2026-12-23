@@ -1,6 +1,6 @@
 ---
 name: adaptive-engine
-version: 2.1.1
+version: 2.2.0
 hub-source: agent-hub
 description: Thin wrapper around feature-factory's fixed chain — a planner agent declares only the extra pre/post gates a feature genuinely needs (dependency checks, independent validators), never re-derives the chain itself. Automatic mechanical run-feedback scorecard at hand-off.
 ---
@@ -45,8 +45,8 @@ Spawn the `planner` agent. Every agent this skill spawns (the planner, each pre/
 **🛑 CHECKPOINT 1: Plan Approval**
 At `autonomous` autonomy, approve automatically once the sanity check passes and log it to `00-approvals.md`; at `supervised` and `guided` this always asks (plans with extra gates are rare, and the plan is the one thing no mechanical check can judge). See [docs/autonomy-guide.md](../../docs/autonomy-guide.md).
 Show the user the generated `00-plan-summary.md` and the `graph.json` structure — this should be small: the extra gates plus one node for the whole fixed chain.
-Ask: approve, request changes, or reject?
-- Rejected: Stop. Ask what to do next.
+Before asking, apply feature-factory's [batched-question rule](../feature-factory/SKILL.md#asking-the-owner-one-batch-never-serial): read `llm-context/decisions.md` if it exists (apply and cite any `D-nn` that answers a question; never re-ask), then put every open decision about the plan (the planner's open questions, each proposed gate, any change you are asking for) into one numbered list, `Q<n>: question | Recommend: <answer> | If wrong: <one-line failure mode>`. Show the plan and the list together, once, and ask the owner to answer by number: approve (accepts every recommendation), request changes, or reject. Never ask the questions one at a time.
+- Rejected: Stop and report. The next step is the owner's to choose; do not start a question loop.
 - Request changes: Pass feedback back to the `planner` to regenerate the graph.
 - Approved: Add `STATUS: APPROVED` to the plan and proceed to Phase 2.
 - **Zero extra gates:** if the planner's `00-plan-summary.md` recommends no extra gates, stop here and hand off to plain `/feature-factory <feature description>` instead of proceeding to Phase 2 — do not execute a one-node graph that adds a planning pass for nothing.
