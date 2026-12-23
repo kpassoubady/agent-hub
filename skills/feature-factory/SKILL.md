@@ -1,6 +1,6 @@
 ---
 name: feature-factory
-version: 1.16.0
+version: 1.17.0
 hub-source: agent-hub
 description: Orchestrates the 7-agent factory chain to build a feature from idea to validated implementation, with three human checkpoints that a configurable autonomy level (`supervised`/`guided`/`autonomous`) can auto-approve when mechanical conditions hold, a batch mode that runs a roadmap on one approval in resumable segments of `--limit N` features (default 3, set per project with `workflow.batch-limit`), a blocking config gate, an environment preflight, mechanical gate/AC enforcement, a trivial-tier fast path for small features, and an automatic mechanical run-feedback scorecard at hand-off.
 ---
@@ -182,6 +182,17 @@ Probe for whatever the feature is plausibly going to need, based on `00-config-r
 
 Record the result — present/absent, and version if present — as one short block, and pass it as an input to `researcher` alongside the feature description. Do not block Step 1 on a missing tool; the point is to surface it as a Risk early, not to gate research on infrastructure being installed. If something needed turns out missing, `researcher` folds it into Risks (§5, `environment` category) per `agents/researcher.md`'s "Environment preflight" section, and the checkpoint at Step 2 or Step 1.5 is where the user decides whether to install it now or accept the risk and proceed.
 
+### Asking the owner: one batch, never serial
+
+A checkpoint never asks one question, waits, then asks the next. Before asking anything, collect every open decision for the story (or, in batch mode, for the whole batch checkpoint) and ask them once:
+
+1. **Read the decision log first.** If `llm-context/decisions.md` exists, check each candidate question against it. A question an entry answers is not asked: apply the entry and cite its ID (`D-nn`) in the artifact and in the `00-approvals.md` row. Never re-ask a settled question.
+2. **Collect.** Gather the researcher's §9 open questions, the story's open questions, the brief's "Risks and open questions", and any gap or fix/accept choice the checkpoint itself raises (for example validator `Important` findings). Drop duplicates.
+3. **One numbered list.** Each item is `Q<n>: <question> | Recommend: <answer> | If wrong: <one-line failure mode>`. The agents already write their open questions in this form; the orchestrator adds a recommendation and failure mode to any item that lacks one. An item with no recommendation is a defect in the list, not a reason to ask without one.
+4. **One reply.** Show the artifact and the list together and ask the owner to answer by number (`Q1 ok, Q2 use X`). "Approve" with no further text accepts every recommendation. Record the answers in the artifact, and append each new owner decision to `llm-context/decisions.md` with the date when that file exists.
+
+Open questions are still hard stop H2 at `guided` and `autonomous`: the batch is what the human is asked, not a way to skip the stop.
+
 ### Step 1 — Research
 Spawn the `researcher` agent. Inputs: the feature description + project CLAUDE.md + Step 0.5's preflight result.
 Save the output to `<project>/.claude/feature-factory/<feature-slug>/01-research.md`.
@@ -200,6 +211,8 @@ The researcher is the first agent with real evidence about scope — it has read
 
 If the researcher suggests `standard`, skip this checkpoint entirely and proceed straight to Step 2 — a `standard` suggestion needs no separate confirmation, since the full two-checkpoint chain is already the safe default.
 
+**Tier 0 (documentation or planning prose only).** Independently of the `trivial` suggestion, at `guided`/`autonomous` the orchestrator checks for Tier 0: every file the researcher's §2 says must change is prose (documentation or planning text that no code, CI or build parses or executes; agent, skill, rule and `CLAUDE.md` files are instructions, so they are not prose), no builder side applies, and the researcher's §5 Risks name none of tenant isolation, secrets, migrations, money movement, data deletion or environment. Judge by the file's content, not its path. When all hold, run `python3 <hub>/skills/feature-factory/derive-tier.py --risk-line "<a Risk triggers line built from §5, all no>" --prose-only yes` and, if it prints `tier` 0, append `tier: 0` to `00-config-resolved.md`, log an `AUTO-APPROVED` row (tier 0) in `00-approvals.md`, skip Steps 2 and 3, and run Steps 4 to 7 as in the trivial tier below, with one builder for all the listed files. There is no approval step for the run. At `supervised` the tier is recorded and the usual checkpoint asks. See [docs/autonomy-guide.md §3a](../../docs/autonomy-guide.md#3a-risk-tiers), including the repository prerequisites for unattended Tier 0 merges.
+
 **Why one checkpoint, not zero (at `supervised`).** This skill's own "What this skill does NOT do" section treats the pre-build gate as non-negotiable at the default level. A trivial-tier run does not violate that: it still gates on human approval before any code changes, it just consolidates the two pre-build checkpoints (story approval, brief approval) into one, because for a single-file, no-data-model, no-new-dependency change there is nothing in a separately-approved story or brief that the researcher's scope read didn't already establish. Checkpoint 3 (PR review) is untouched either way.
 
 **What "trivial" skips and what it doesn't.** Story-writer and spec-writer (and their prose) are skipped. Everything downstream of Step 4 — test-verifier's negative-control requirement and mechanical AC roll-up rule, validator's Critical-finding gates, the loop-control limits — runs exactly as it does for a `standard` feature. See "Trivial tier and the build/verify chain" below for how a builder without a brief still gets the inputs those agents expect.
@@ -208,7 +221,7 @@ If the researcher suggests `standard`, skip this checkpoint entirely and proceed
 Spawn the `story-writer` agent. Inputs: feature description + researcher's output.
 Save to `02-story.md`.
 
-**🛑 CHECKPOINT 1 — Show the user the user story and acceptance criteria. Ask: approve, request changes, or reject?**
+**🛑 CHECKPOINT 1 — Show the user the user story and acceptance criteria, with the story's open questions as one [batch](#asking-the-owner-one-batch-never-serial). Ask: approve, request changes, or reject?**
 
 - Rejected: stop. Ask what to do next.
 - Request changes: capture the specific feedback, re-spawn story-writer with it, save as a new version, return to checkpoint.
@@ -219,7 +232,9 @@ Save to `02-story.md`.
 ### Step 3 — Spec
 Spawn the `spec-writer` agent under the [launch contract](#agent-launch-contract-and-monitoring). Inputs: approved story + researcher's output + project CLAUDE.md, and the absolute path of `03-spec.md` in the state directory. The spec-writer writes its draft to that file itself (skeleton first, then refined in place) and also returns the brief. If the agent could not write the file (a refused Write, as in any non-`auto` mode, or standalone use), the fallback is explicit: take the brief from the agent's final message, save it as `03-spec.md` yourself with `STATUS: DRAFT` on the first line, and carry on to Checkpoint 2. A `03-spec.md` still marked `STATUS: DRAFT` after the agent stops is a partial brief: resume the agent with `SendMessage` or relaunch it with the draft, and never show it at Checkpoint 2 as final. Treat `01-research.md` as trusted input; do not instruct the agent to re-verify it.
 
-**🛑 CHECKPOINT 2 — Show the user the technical brief. Ask: approve, request changes, or reject?**
+**Derive the tier.** With the brief saved, extract the facts mechanically (the `Risk triggers` line; `Builders needed`; whether Data model changes and API changes are `None`; whether every file in the change plan is prose; whether the input story's status is `ready`) and run `python3 <hub>/skills/feature-factory/derive-tier.py --risk-line "<the line>" --backend yes|no --frontend yes|no --data-model yes|no --api yes|no --prose-only yes|no --story-ready yes|no`. Append `Tier: <n>` as a line after `Risk triggers:` in `03-spec.md` (the spec-writer never writes it), add `tier: <n>` to `00-config-resolved.md`, and put it in the `00-approvals.md` rows and the Checkpoint 3 summary. A missing `Risk triggers` line derives Tier 3. The derivation is a table (autonomy guide §3a), not a judgement: never ask an agent which tier applies.
+
+**🛑 CHECKPOINT 2 — Show the user the technical brief, with its open questions as one [batch](#asking-the-owner-one-batch-never-serial). Ask: approve, request changes, or reject?**
 
 This is the most important checkpoint. Watch for and call out:
 - "store IDs in memory" or other anti-patterns the researcher flagged
@@ -231,7 +246,7 @@ This is the most important checkpoint. Watch for and call out:
 - Request changes: capture the specific issue, re-spawn spec-writer, save as a new version, return to checkpoint.
 - Approved: mark `STATUS: APPROVED` and proceed.
 
-**Autonomy:** same pattern with the Checkpoint 2 conditions. The orchestrator itself runs the H3 path-prefix check, the AC-citation grep, and reads spec-writer's `Risk triggers` line — it does not ask an agent whether the brief is safe. Auto-approved → `STATUS: AUTO-APPROVED (autonomy=<level>)` plus an `00-approvals.md` row.
+**Autonomy:** same pattern with the Checkpoint 2 conditions. The orchestrator itself runs the H3 path-prefix check, the AC-citation grep, and reads spec-writer's `Risk triggers` line — it does not ask an agent whether the brief is safe. Auto-approved → `STATUS: AUTO-APPROVED (autonomy=<level>)` plus an `00-approvals.md` row. At `guided`/`autonomous` the tier changes which `Risk triggers` block auto-approval: Tier 3 always asks (at every level, regardless of `stop-on`); under Tier 1 and 2 only the Tier 3 triggers block it, and `stop-on` still applies on top. A Tier 1 brief auto-approves because the story is `ready` and the mechanical conditions hold; a Tier 2 brief is the run's one checkpoint. At `supervised` the tier is recorded and the checkpoint asks.
 
 ### Trivial tier and the build/verify chain
 
@@ -381,7 +396,7 @@ Save to `07-validator.md` — this is now the single file holding both the cover
 
 Handle findings:
 - **Critical**: loop back to the appropriate builder. After the fix, re-run the orchestrator-owned gates (see Step 5), then validator. Repeat until no builder-fixable Critical findings remain. A Critical finding whose only gap is an environment-pending check (see Step 5) is not sent to a builder; it stays open in `07-validator.md` and the Checkpoint 3 summary, and keeps the run from `PR_READY`.
-- **Important**: present to user. Ask: fix now (loop) or accept (continue, where the existing workflow permits)? If a gap is accepted, resolve that checkpoint as `accepted_with_gaps` and list the criterion IDs; keep their outcomes `PARTIAL`/`PENDING`/`FAIL` as actually verified. Hard stops remain hard stops. At `guided`/`autonomous`: run one automatic fix round (counts against the validator loop limit); anything still open is listed in the Checkpoint 3 summary rather than blocking.
+- **Important**: present all of them to the user as one numbered [batch](#asking-the-owner-one-batch-never-serial), each with a recommendation, never one finding at a time. Ask: fix now (loop) or accept (continue, where the existing workflow permits)? If a gap is accepted, resolve that checkpoint as `accepted_with_gaps` and list the criterion IDs; keep their outcomes `PARTIAL`/`PENDING`/`FAIL` as actually verified. Hard stops remain hard stops. At `guided`/`autonomous`: run one automatic fix round (counts against the validator loop limit); anything still open is listed in the Checkpoint 3 summary rather than blocking.
 - **Minor**: report only. User reviews at the final checkpoint.
 
 Decide the disposition here, then append `handoff_prepared`. Set `PR_READY` only when every in-scope criterion is `PASS` or `NOT_APPLICABLE` (with its reason), required gates are enforced, and, in enforced mode with the UI trigger fired, the last UI gate run exited 0. Use `HANDOFF_WITH_ACCEPTED_GAPS` only after the explicit human resolution. To hand off past a failed or `PENDING` UI gate, that resolution must be a named human decision listing each `[UI]` criterion accepted unverified, recorded in `00-approvals.md` and the Checkpoint 3 summary. There is no blanket waiver, and no autonomy level auto-approves it. Otherwise a completed handoff with unresolved or failed work is `NOT_READY`.
@@ -395,6 +410,7 @@ The scorecard reports time-to-PR-ready, agent invocation time, human wait, stage
 **🛑 CHECKPOINT 3 — Summarize for the user:**
 - Final disposition: `PR_READY`, `HANDOFF_WITH_ACCEPTED_GAPS`, `NOT_READY`, or `STOPPED`
 - If any decision was auto-approved: an **Auto-approved decisions** section first, built from `00-approvals.md` (checkpoint, level, risk triggers present)
+- The derived tier (`Tier: n`) and the reasons the script printed, so the PR skills can record it in the PR body
 - What was built (one paragraph)
 - Files changed (count + folder breakdown)
 - Tests added (count + acceptance criteria covered), listing each criterion that is not `PASS` with its outcome and any pending check and owner
@@ -579,6 +595,8 @@ See the [graph engine diagram](../../diagrams/05-graph-engine.md) for the visual
 - **`supervised`** — every checkpoint asks.
 - **`guided`** — Step 1.5, Checkpoint 1 and Checkpoint 2 auto-approve when their mechanical conditions hold and no risk trigger is present; otherwise they ask, naming the failed condition. Validator `Important` findings get one automatic fix round.
 - **`autonomous`** — as `guided`, but risk triggers only pause the run when listed in `workflow.stop-on`.
+
+**Risk tiers (`guided` and `autonomous` only).** Each run derives `Tier: 0|1|2|3` (see [docs/autonomy-guide.md §3a](../../docs/autonomy-guide.md#3a-risk-tiers)): Tier 0 documentation and planning prose runs with no checkpoint approval; Tier 1 auto-approves Checkpoint 2 on a `ready` story; Tier 2 has one checkpoint, the brief, auto-approved when no Tier 3 trigger fires; Tier 3 (schema, auth, tenant isolation, money movement, migration, data deletion, secrets) keeps full human checkpoints. A trigger always raises the tier. At `supervised` the tier is recorded but every checkpoint asks.
 
 **Hard stops pause `guided` and `autonomous` runs and are never auto-approved:** invalid/missing config, any open question, a brief file path outside the resolved scopes, any exhausted loop limit, and any acceptance criterion still `PARTIAL`/`FAIL`/`UNENFORCED` after its retries. An environment-pending `PARTIAL` or `PENDING` criterion is not retried and is not a hard stop; it is carried to Checkpoint 3 and prevents `PR_READY`. Full list, auto-approval conditions, risk-trigger vocabulary and audit-trail format: [docs/autonomy-guide.md](../../docs/autonomy-guide.md).
 

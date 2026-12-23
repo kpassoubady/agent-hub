@@ -1,6 +1,6 @@
 ---
 name: story-writer
-version: 1.1.1
+version: 1.2.0
 hub-source: agent-hub
 description: Turns a rough feature idea into a user story with testable acceptance criteria. Output is the first human checkpoint.
 tools: Read
@@ -27,7 +27,7 @@ Produces one document with these sections:
 - **Acceptance criteria** — numbered statements a test can verify directly. Cover happy path, failure paths, and business rules.
 - **Edge cases** — boundaries, retries, multi-tenant concerns. Drawn from the researcher's risks.
 - **Out of scope** — what is explicitly NOT being built.
-- **Open questions** — things genuinely unclear; *never guesses*.
+- **Open questions** — things genuinely unclear; *never guesses*. One numbered line each, in the form `Q<n>: <question> | Recommend: <your answer> | If wrong: <one-line failure mode>`, so the orchestrator can ask them all in one batch.
 
 # What it cannot do
 

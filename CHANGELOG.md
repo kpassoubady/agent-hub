@@ -2,6 +2,26 @@
 
 All notable changes to this hub are recorded here. Hub follows semver; each agent file also carries its own `version:` in frontmatter for finer-grained tracking.
 
+## [0.21.0] — Unreleased
+
+Batched checkpoint questions and risk-tiered autonomy, to cut owner touches per feature. Markdown rules, one derivation script and its tests. Not yet tagged or published.
+
+### Added
+
+- **Batched questions** in `feature-factory`: every open decision for a story (or batch checkpoint) is collected into one numbered list, `Q<n>: question | Recommend: ... | If wrong: ...`, asked once and answered by number. The orchestrator reads `llm-context/decisions.md` first, applies and cites any `D-nn` entry that answers a question, and appends new owner decisions with the date. `researcher`, `story-writer` and `spec-writer` write their open questions in that form; validator `Important` findings are presented as one batch.
+- **Risk tiers** `Tier: 0|1|2|3`, derived mechanically by `skills/feature-factory/derive-tier.py` (fails closed to Tier 3) and documented in `docs/autonomy-guide.md` §3a. Tier 0 (documentation and planning prose only) has no checkpoint approval; Tier 1 auto-approves Checkpoint 2 on a `ready` story; Tier 2 has one checkpoint, the brief; Tier 3 keeps full human checkpoints at every autonomy level. A trigger always raises the tier. Tier relaxation applies at `guided` and `autonomous` only; `supervised` records the tier and still asks. The tier is recorded in `00-config-resolved.md`, `00-approvals.md` and the Checkpoint 3 summary.
+- `money-movement` and `data-deletion` risk triggers (`spec-writer`'s `Risk triggers` line, the researcher's §5 categories, the autonomy guide).
+- `tests/tiers/test_derive_tier.py` (`python3 -m unittest discover -s tests/tiers`).
+
+### Changed
+
+- `feature-factory` 1.16.0 → 1.17.0, `spec-writer` 1.9.1 → 1.10.0, `story-writer` 1.1.1 → 1.2.0, `researcher` 1.5.0 → 1.6.0.
+- The `Risk triggers` line now has nine keys. A line that omits a key is read as `yes` for that key.
+
+### Not in this release
+
+- Tier recording in the PR body, tier-based merge and `product-flow` routing live in `claude-personal-helper` (`pr-create`, `pr-merge`, `product-flow`), in a separate PR. `adaptive-engine` still uses its own checkpoint wording. Tier 0 unattended merges also need GitHub auto-merge and required lint and CI checks on the target repository, which the repository owner enables.
+
 ## [0.20.0] — Unreleased
 
 Adds agent runtime guardrails after a `spec-writer` ran 56 minutes on Opus at `xhigh` effort and returned nothing. Markdown rules and agent defaults, plus enforcement hooks and a transcript watchdog (Claude Code only). Not yet tagged or published.
