@@ -15,12 +15,13 @@ Batched checkpoint questions and risk-tiered autonomy, to cut owner touches per 
 
 ### Changed
 
+- `adaptive-engine` 2.1.1 → 2.2.0: Checkpoint 1 uses the same batched `Q<n>: question | Recommend | If wrong` list as `feature-factory`, reads `llm-context/decisions.md` first and cites any `D-nn`, and no longer asks serial questions.
 - `feature-factory` 1.16.0 → 1.17.0, `spec-writer` 1.9.1 → 1.10.0, `story-writer` 1.1.1 → 1.2.0, `researcher` 1.5.0 → 1.6.0.
 - The `Risk triggers` line now has nine keys. A line that omits a key is read as `yes` for that key.
 
 ### Not in this release
 
-- Tier recording in the PR body, tier-based merge and `product-flow` routing live in `claude-personal-helper` (`pr-create`, `pr-merge`, `product-flow`), in a separate PR. `adaptive-engine` still uses its own checkpoint wording. Tier 0 unattended merges also need GitHub auto-merge and required lint and CI checks on the target repository, which the repository owner enables.
+- Tier recording in the PR body, tier-based merge and `product-flow` routing live in `claude-personal-helper` (`pr-create`, `pr-merge`, `product-flow`), in a separate PR. Tier 0 unattended merges also need GitHub auto-merge and required lint and CI checks on the target repository, which the repository owner enables.
 
 ## [0.20.0] — Unreleased
 
