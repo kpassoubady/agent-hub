@@ -4,7 +4,9 @@
 The orchestrator extracts the facts with grep/count on the run's own artifacts
 and passes them in; this script only applies the table in
 docs/autonomy-guide.md section 3a. It never reads the repository and never
-asks an agent anything. Missing or unreadable input fails closed to Tier 3.
+asks an agent anything. A missing `Risk triggers` line fails closed to Tier 3. Unusable arguments
+or an unreadable --json file print an error and exit 2 without a tier; the
+caller must treat that as Tier 3.
 
 Usage:
   derive-tier.py --risk-line "Risk triggers: migration=no, ..." \

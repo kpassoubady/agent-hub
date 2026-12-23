@@ -62,7 +62,7 @@ Every run gets a `Tier: 0|1|2|3`, derived by `skills/feature-factory/derive-tier
 | Tier | Shape (before triggers) | Checkpoints at `guided`/`autonomous` |
 |---|---|---|
 | 0 | Documentation or planning prose only: no builder side, Data model and API `None`, every file to change is prose that no code, CI or build parses or executes, and **no** risk trigger is `yes`. Agent, skill, rule and `CLAUDE.md` files are instructions, not prose, so they are never Tier 0 | None. Step 1.5 sets the tier and skips the story and brief |
-| 1 | One builder side, Data model and API `None`, none of `new-dependency`, `breaking-contract`, `environment-missing`, and the input story is already `ready` (from `llm-context/stories`) | Checkpoint 1 is satisfied by the `ready` story; Checkpoint 2 auto-approves when its mechanical conditions hold (H2, H3, AC citation, `Risk triggers` line present) |
+| 1 | One builder side, Data model and API `None`, none of `new-dependency`, `breaking-contract`, `environment-missing`, and the input story is already `ready` (from `llm-context/stories`) | Checkpoint 1 follows the normal autonomy rules (the tier is derived only after the brief exists); Checkpoint 2 auto-approves because the story is `ready` and its mechanical conditions hold (H2, H3, AC citation, `Risk triggers` line present) |
 | 2 | Any other code or config change | One checkpoint, the brief: it auto-approves under the same mechanical conditions |
 | 3 | Any of `migration`, `auth-security`, `tenant-isolation`, `money-movement`, `data-deletion`, `secrets`, or a Data model change | Checkpoints 1 and 2 both ask a human, at every autonomy level and regardless of `stop-on` |
 
