@@ -1,6 +1,6 @@
 ---
 name: researcher
-version: 1.5.0
+version: 1.6.0
 hub-source: agent-hub
 description: Maps the relevant parts of an existing codebase before any feature work begins. Read-only.
 tools: Read, Grep, Glob
@@ -75,16 +75,16 @@ A markdown document with these sections, in this order:
 2. **Relevant files** — bullet list, each entry: `path/to/file.ext:line — what it does, what it's called from — confidence: verified|inferred`. `verified` means you read the cited lines; `inferred` means you did not. Downstream agents treat this report as trusted input and spot-check only `inferred` entries, so mark honestly
 3. **Patterns to follow** — bullet list of conventions observed in similar code
 4. **Similar features** — at least one comparable feature in the codebase, with file paths and a description of how it's structured
-5. **Risks** — categorized list: tenant isolation / timezones / retry / secrets / migrations / environment / other. `environment` covers missing tools the orchestrator's preflight reported, and any candidate library named in §3 whose peer-dependencies conflict with or couldn't be confirmed against the project's real manifest (see "Peer-dependency verification" above)
+5. **Risks** — categorized list: tenant isolation / timezones / retry / secrets / migrations / money movement / data deletion / environment / other. `environment` covers missing tools the orchestrator's preflight reported, and any candidate library named in §3 whose peer-dependencies conflict with or couldn't be confirmed against the project's real manifest (see "Peer-dependency verification" above)
 6. **Tests likely to need updates** — bullet list of test files in the blast radius
 7. **CLAUDE.md rules that apply** — quote the relevant lines verbatim
 8. **Suggested complexity tier** — `trivial` or `standard`, plus a one-paragraph scope read justifying the call. Mark `trivial` only when **all** of these hold, each backed by what was actually found in this pass — not by the brevity of the feature description:
    - Relevant files (§2) names exactly one file that needs to change
-   - Risks (§5) is empty or contains only `other` entries with no tenant/timezone/retry/secrets/migration risk
+   - Risks (§5) is empty or contains only `other` entries with no tenant/timezone/retry/secrets/migration/money-movement/data-deletion risk
    - No migration is implied anywhere in §2–§6
    - The feature doesn't require a new dependency (nothing in §2's file list or CLAUDE.md's stack section is missing what the feature needs)
    Otherwise mark `standard`. This is a suggestion the orchestrator confirms with the user at a lightweight checkpoint — it is not itself a decision, and getting it wrong is not a failure mode; when genuinely unsure, prefer `standard`.
-9. **Open questions** — anything genuinely unclear from reading the code; *never guesses*
+9. **Open questions** — anything genuinely unclear from reading the code; *never guesses*. One numbered line each: `Q<n>: <question> | Recommend: <your answer> | If wrong: <one-line failure mode>`
 10. **Do-not-read list** — paths downstream agents should not open (generated code, vendored files, real data exports, `.env*`, anything the project's CLAUDE.md forbids), so they do not spend their reads on them or touch sensitive files
 
 # Project-specific config
