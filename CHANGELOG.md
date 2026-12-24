@@ -8,6 +8,8 @@ Batched checkpoint questions and risk-tiered autonomy, to cut owner touches per 
 
 ### Added
 
+- **Segment batch briefing** in `feature-factory` batch mode (skill 1.18.0): up to 3 stories are briefed before the first build and approved from one list. `segment-approval.py` records each approval, re-stops only a story whose brief changes materially, and prints the approval record for the PR body. Tests: `tests/segment/`.
+
 - **Batched questions** in `feature-factory`: every open decision for a story (or batch checkpoint) is collected into one numbered list, `Q<n>: question | Recommend: ... | If wrong: ...`, asked once and answered by number. The orchestrator reads `llm-context/decisions.md` first, applies and cites any `D-nn` entry that answers a question, and appends new owner decisions with the date. `researcher`, `story-writer` and `spec-writer` write their open questions in that form; validator `Important` findings are presented as one batch.
 - **Risk tiers** `Tier: 0|1|2|3`, derived mechanically by `skills/feature-factory/derive-tier.py` (fails closed to Tier 3) and documented in `docs/autonomy-guide.md` §3a. Tier 0 (documentation and planning prose only) has no checkpoint approval; Tier 1 auto-approves Checkpoint 2 on a `ready` story; Tier 2 has one checkpoint, the brief; Tier 3 keeps full human checkpoints at every autonomy level. A trigger always raises the tier. Tier relaxation applies at `guided` and `autonomous` only; `supervised` records the tier and still asks. The tier is recorded in `00-config-resolved.md`, `00-approvals.md` and the Checkpoint 3 summary.
 - `money-movement` and `data-deletion` risk triggers (`spec-writer`'s `Risk triggers` line, the researcher's §5 categories, the autonomy guide).
