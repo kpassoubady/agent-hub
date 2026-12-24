@@ -76,6 +76,11 @@ class SegmentApprovalTest(unittest.TestCase):
             mod.main(["cite", "--state", self.state, "--story", "s2"])
         self.assertIn("NOT covered, re-stopped", out.getvalue())
         self.assertNotIn("s1", out.getvalue())
+        self.assertEqual(self.check("s2")[0], 0)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            mod.main(["cite", "--state", self.state, "--story", "s2"])
+        self.assertNotIn("NOT covered", out.getvalue())
 
     def test_fails_closed(self):
         self.assertEqual(self.run_cmd("check", "nobody", QUIET, 1, "--file", "lib/a.ts")[0], 2)

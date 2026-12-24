@@ -163,6 +163,8 @@ def main(argv=None):
         save(args.state, records)
         print(f"{story}: RE-STOP: {records[story]['restopped']}")
         return 3
+    if records[story].pop("restopped", None) is not None:
+        save(args.state, records)
     print(f"{story}: covered by the approval of {approved_at}")
     return 0
 

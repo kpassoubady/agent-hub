@@ -632,7 +632,7 @@ python3 <hub>/skills/feature-factory/segment-approval.py record --state _batch/<
 
 For a trivial or Tier 0 story there is no story or brief: pass `01-research.md` as both files, the risk line built from its §5, and its §2 files.
 
-**During the build**, run the same script with `check` (same facts, re-read now; no `--approved-at`) before Step 4, again after any builder reports a change, and **always before the story's commit**, whatever was reported. For that last run, add as `--file` every changed or untracked non-test file from `git status --porcelain --untracked-files=all`.
+**During the build**, run the same script with `check` (same facts, re-read now; no `--approved-at`) before Step 4, again after any builder reports a change, and **always before the story's commit**, whatever was reported. For that last run, add as `--file` every changed or untracked non-test file from `git status --porcelain --untracked-files=all`. So that the orchestrator's own writes are not counted, commit the decision-log and planning edits made for the approval on the batch branch before the first story builds.
 
 - Exit `0`: covered. Do not pause again for this brief.
 - Exit `3` (material change) or `2` (no usable record): re-stop **this story only**. Mark it `stopped`, park any partial work with `git stash push -u -m <slug>`, mark stories that depend on it `blocked`, continue the others, then ask about the stopped ones together. After the answer, restore that story's work with `git stash pop`, or drop the stash if it is rejected, and `record` the new approval.
