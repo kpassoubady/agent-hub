@@ -19,6 +19,10 @@ class SegmentApprovalTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.state = str(Path(tmp.name) / "approvals.json")
+        self.story = Path(tmp.name) / "02-story.md"
+        self.brief = Path(tmp.name) / "03-spec.md"
+        self.story.write_text("AC1 shows the total\n- Status: moves to shipped\n")
+        self.brief.write_text("API: returns total\n")
         self.batch = {"s1": (QUIET, 1), "s2": (QUIET, 2), "s3": (STOPS, 3)}
         for story, (line, tier) in self.batch.items():
             self.run_cmd("record", story, line, tier, "--file", "lib/a.ts",
@@ -28,7 +32,9 @@ class SegmentApprovalTest(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = mod.main([command, "--state", self.state, "--story", story,
-                             "--risk-line", line, "--tier", str(tier), *extra])
+                             "--risk-line", line, "--tier", str(tier),
+                             "--story-file", str(self.story),
+                             "--brief-file", str(self.brief), *extra])
         return code, out.getvalue()
 
     def check(self, story, line=None, tier=None, *extra):
@@ -47,24 +53,38 @@ class SegmentApprovalTest(unittest.TestCase):
 
     def test_scope_and_decision_changes_are_material(self):
         self.assertEqual(self.check("s1", None, None, "--file", "lib/b.ts")[0], 3)
-        self.assertEqual(self.check("s1", None, None, "--decision", "Q2")[0], 3)
+        self.assertEqual(self.check("s1", None, None, "--file", "lib/a.ts", "--decision", "Q2")[0], 3)
 
     def test_fewer_triggers_and_files_are_not_material(self):
         self.assertEqual(self.check("s3", QUIET, 2, "--file", "lib/a.ts")[0], 0)
 
     def test_story_edit_is_material_but_status_marker_is_not(self):
-        story = Path(self.state).with_name("02-story.md")
-        story.write_text("AC1 shows the total\n")
-        args = ("--story-file", str(story))
-        self.run_cmd("record", "s4", QUIET, 1, *args, "--approved-at", "2026-12-23")
-        story.write_text("AC1 shows the total\nSTATUS: APPROVED\n")
-        self.assertEqual(self.run_cmd("check", "s4", QUIET, 1, *args)[0], 0)
-        story.write_text("AC1 shows the total\nAC2 sends email\n")
-        self.assertEqual(self.run_cmd("check", "s4", QUIET, 1, *args)[0], 3)
+        text = self.story.read_text()
+        self.story.write_text(text + "STATUS: AUTO-APPROVED (autonomy=guided)\n")
+        self.assertEqual(self.check("s1")[0], 0)
+        self.story.write_text(text.replace("shipped", "deleted"))
+        self.assertEqual(self.check("s1")[0], 3)
+
+    def test_brief_edit_is_material(self):
+        self.brief.write_text("API: returns total and tax\n")
+        self.assertEqual(self.check("s1")[0], 3)
+
+    def test_restopped_story_is_not_cited_as_covered(self):
+        self.check("s2", "Risk triggers: auth-security: yes", 3)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            mod.main(["cite", "--state", self.state, "--story", "s2"])
+        self.assertIn("NOT covered, re-stopped", out.getvalue())
+        self.assertNotIn("s1", out.getvalue())
 
     def test_fails_closed(self):
-        self.assertEqual(self.run_cmd("check", "nobody", QUIET, 1)[0], 2)
+        self.assertEqual(self.run_cmd("check", "nobody", QUIET, 1, "--file", "lib/a.ts")[0], 2)
         self.assertEqual(self.check("s1", "Risk triggers:")[0], 3)
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            mod.main(["check", "--state", self.state, "--story", "s1",
+                      "--risk-line", QUIET, "--tier", "1"])
+        Path(self.state).write_text('{"s1": {}}')
+        self.assertEqual(self.check("s1")[0], 2)
         Path(self.state).write_text("{")
         self.assertEqual(self.check("s1")[0], 2)
 

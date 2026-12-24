@@ -487,7 +487,7 @@ The feature-factory follows the generic [loop-engine protocol](../loop-engine/SK
 - Mode: `checkpointed`
 - On CONVERGED: add `STATUS: APPROVED` to `02-story.md`, proceed to Step 3
 - On STOPPED_AT_LIMIT: ask if the feature is well-defined enough to proceed
-- On PAUSED_FOR_HUMAN: present the story and ask: approve, request changes, or reject
+- On PAUSED_FOR_HUMAN: present the story and ask: approve, request changes, or reject (batch mode: hold it for the [segment approval](#segment-approval) list)
 
 ### Loop point 2 — Spec checkpoint revisions (Step 3)
 
@@ -504,7 +504,7 @@ The feature-factory follows the generic [loop-engine protocol](../loop-engine/SK
 - Mode: `checkpointed`
 - On CONVERGED: mark `STATUS: APPROVED`, proceed to Step 4
 - On STOPPED_AT_LIMIT: ask if the story needs to be revised (back to Loop point 1)
-- On PAUSED_FOR_HUMAN: present the brief with callouts for contract mistakes
+- On PAUSED_FOR_HUMAN: present the brief with callouts for contract mistakes (batch mode: hold it for the [segment approval](#segment-approval) list)
 
 ### Loop point 3 — Backend ↔ frontend reconciliation (Step 4)
 
@@ -608,7 +608,7 @@ Every auto-approval is recorded — `STATUS: AUTO-APPROVED` on the artifact, a r
 
 1. **Preconditions.** Step 0 runs once per invocation. If `git status --porcelain` is non-empty, stop (hard stop H6) — per-feature diffs can't be isolated.
 2. **Parse** the roadmap: each top-level bullet or `##` heading is a feature, in order; an optional `depends-on: <n>` line marks a prerequisite. Write `<project>/.claude/feature-factory/_batch/<batch-slug>/batch.md` — a table of `# | feature | slug | status` (`pending | running | done | stopped | skipped | blocked`). On re-invocation, read the existing `batch.md` instead of re-parsing, and also read `_batch/<batch-slug>/carry-forward.md` if present.
-3. **Brief the segment before the first build.** The segment is the next `min(N, 3)` `pending` features. Run Steps 1–3 for each, in order, changing no code and pausing at no checkpoint. A feature that depends on an earlier one in the segment is briefed with that brief as an input. See [Segment approval](#segment-approval).
+3. **Brief the segment before the first build.** The segment is the next `min(N, 3)` `pending` features. Run Steps 1–3 for each, in order, changing no code and pausing at no checkpoint or open question (H2): those questions go into the approval list. A trivial or Tier 0 feature is only researched here; it is not built until the list is answered. A feature that depends on an earlier one in the segment is briefed with that brief as an input. See [Segment approval](#segment-approval).
 4. **🛑 BATCH CHECKPOINT (the only routine approval)** — one numbered approval list for the whole segment, plus the autonomy level, the segment limit, the hard-stop list, and the git behaviour (local branch `batch/<batch-slug>`, one local commit per completed feature, nothing pushed). The owner answers once: approve, edit, or abort.
 5. **Run each feature sequentially** — never in parallel, features share the working tree — through Steps 4–7 under the chosen level, using the approved story and brief, each with its own state directory and run-feedback scorecard. Update `batch.md` the moment a status changes. After a feature completes, commit it locally, then append to `carry-forward.md` any decision or interface fact later features depend on (exports, response shapes, naming rules, accepted gaps) — one short bullet each, never a transcript.
 6. **Segment limit.** Count features that reach `done` during *this invocation* (features already `done` on entry, `skipped`, and `blocked` do not count). Right after a feature's commit and `batch.md`/`carry-forward.md` updates, if the count equals `N` and any feature is still `pending`, stop cleanly — the tree is clean and all state is on disk. Write `_batch/<batch-slug>/RESUME.md` (the exact re-invocation command with the same flags, the branch to verify, the next pending feature number, and the one-line status of every `done` feature) and print its contents. Do not start the next feature. If the segment ends and the count is below `N` with features still `pending`, go back to step 3 for the next segment. This is a normal stop, not a hard stop: do not mark anything `stopped`. The limit never overrides a checkpoint, so a feature waiting at a human checkpoint or hard stop pauses there regardless of the count.
@@ -626,18 +626,20 @@ Single-feature mode is unchanged. In batch mode this replaces the per-feature Ch
 
 ```
 python3 <hub>/skills/feature-factory/segment-approval.py record --state _batch/<batch-slug>/approvals.json \
-  --story <slug> --risk-line "<line>" --tier <n> --story-file <02-story.md> \
+  --story <slug> --risk-line "<line>" --tier <n> --story-file <02-story.md> --brief-file <03-spec.md> \
   --file <change-plan path>... --decision "<question>"... --approved-at <date>
 ```
 
-**During the build**, run the same script with `check` (same facts, re-read now; no `--approved-at`) before Step 4 and again after any builder reports a change to triggers, tier, files in scope, story text or decisions. Add each source file a builder touched outside the change plan as a `--file`.
+For a trivial or Tier 0 story there is no story or brief: pass `01-research.md` as both files, the risk line built from its §5, and its §2 files.
+
+**During the build**, run the same script with `check` (same facts, re-read now; no `--approved-at`) before Step 4, again after any builder reports a change, and **always before the story's commit**, whatever was reported. For that last run, add as `--file` every changed or untracked non-test file from `git status --porcelain --untracked-files=all`.
 
 - Exit `0`: covered. Do not pause again for this brief.
-- Exit `3` (material change) or `2` (no usable record): re-stop **this story only**. Mark it `stopped`, park any partial work with `git stash push -u -m <slug>`, mark stories that depend on it `blocked`, continue the others, then ask about the stopped ones together.
+- Exit `3` (material change) or `2` (no usable record): re-stop **this story only**. Mark it `stopped`, park any partial work with `git stash push -u -m <slug>`, mark stories that depend on it `blocked`, continue the others, then ask about the stopped ones together. After the answer, restore that story's work with `git stash pop`, or drop the stash if it is rejected, and `record` the new approval.
 
 Escalations during build or review (hard stops, loop limits, validator findings) still stop as the other rules say.
 
-**PR body.** The hand-off includes the output of `segment-approval.py cite --state _batch/<batch-slug>/approvals.json`. Any PR opened for the batch must carry that section.
+**PR body.** The hand-off includes the output of `segment-approval.py cite --state _batch/<batch-slug>/approvals.json`, with one `--story <slug>` for each story the PR contains. Any PR opened for the batch must carry that section.
 
 **Resume.** An approved story is not briefed or asked about again; `check` still runs before its build.
 

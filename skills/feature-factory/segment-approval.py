@@ -37,10 +37,11 @@ def triggers_of(risk_line):
     return sorted(set(found))
 
 
-def story_hash(path):
-    """Hash of the story text, ignoring the STATUS markers the factory appends."""
+def text_hash(path):
+    """Hash of a story or brief, ignoring only the STATUS markers the factory appends."""
     lines = [line.rstrip() for line in Path(path).read_text(encoding="utf-8").splitlines()
-             if not re.match(r"^\W*status\s*:", line, flags=re.I)]
+             if not re.match(r"^\**STATUS:\**\s*(APPROVED|AUTO-APPROVED|DRAFT)\b[^A-Za-z]*(\(autonomy=\w+\))?\**$",
+                              line)]
     return hashlib.sha256("\n".join(lines).strip().encode()).hexdigest()
 
 
@@ -51,13 +52,20 @@ def load(state):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def save(state, records):
+    path = Path(state)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
+
+
 def facts(args):
     return {
         "triggers": triggers_of(args.risk_line),
         "tier": args.tier,
         "files": sorted({f.strip() for f in args.file if f.strip()}),
         "decisions": sorted({d.strip() for d in args.decision if d.strip()}),
-        "story_hash": story_hash(args.story_file) if args.story_file else None,
+        "story_hash": text_hash(args.story_file),
+        "brief_hash": text_hash(args.brief_file),
     }
 
 
@@ -76,6 +84,8 @@ def changes(approved, now):
         reasons.append("scope change: " + ", ".join(new))
     if now["story_hash"] != approved["story_hash"]:
         reasons.append("scope change: story text differs from the approved one")
+    if now["brief_hash"] != approved["brief_hash"]:
+        reasons.append("scope change: brief text differs from the approved one")
     new = sorted(set(now["decisions"]) - set(approved["decisions"]))
     if new:
         reasons.append("new decision: " + "; ".join(new))
@@ -87,12 +97,13 @@ def main(argv=None):
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=["record", "check", "cite"])
     parser.add_argument("--state", required=True, help="path to approvals.json")
-    parser.add_argument("--story")
+    parser.add_argument("--story", action="append", default=[], help="repeatable for cite")
     parser.add_argument("--risk-line")
     parser.add_argument("--tier", type=int, choices=[0, 1, 2, 3])
     parser.add_argument("--file", action="append", default=[], help="repeatable")
     parser.add_argument("--decision", action="append", default=[], help="repeatable")
     parser.add_argument("--story-file")
+    parser.add_argument("--brief-file")
     parser.add_argument("--approved-at", help="date of the owner's reply")
     args = parser.parse_args(argv)
 
@@ -107,18 +118,29 @@ def main(argv=None):
             print("no approval record", file=sys.stderr)
             return 2
         print("## Approval record")
-        for story, r in records.items():
-            print(f"- {story}: approved {r['approved_at']} in the segment approval; "
-                  f"Tier {r['tier']}; triggers: {', '.join(r['triggers']) or 'none'}")
+        try:
+            for story in args.story or records:
+                r = records[story]
+                line = (f"- {story}: approved {r['approved_at']} in the segment approval; "
+                        f"Tier {r['tier']}; triggers: {', '.join(r['triggers']) or 'none'}")
+                if r.get("restopped"):
+                    line += f"; NOT covered, re-stopped: {r['restopped']}"
+                print(line)
+        except (KeyError, TypeError) as error:
+            print(f"no usable approval record: {error}", file=sys.stderr)
+            return 2
         return 0
 
-    if not args.story or args.tier is None or args.risk_line is None:
-        parser.error(f"{args.command} needs --story, --tier and --risk-line")
+    if (len(args.story) != 1 or args.tier is None or args.risk_line is None
+            or not args.file or not args.story_file or not args.brief_file):
+        parser.error(f"{args.command} needs one --story, --tier, --risk-line, "
+                     "--file, --story-file and --brief-file")
+    story = args.story[0]
 
     try:
         now = facts(args)
     except OSError as error:
-        print(f"unreadable story file: {error}", file=sys.stderr)
+        print(f"unreadable story or brief file: {error}", file=sys.stderr)
         return 2
 
     if args.command == "record":
@@ -126,19 +148,22 @@ def main(argv=None):
             print("record needs a readable risk-trigger line and --approved-at",
                   file=sys.stderr)
             return 2
-        records[args.story] = {**now, "approved_at": args.approved_at}
-        Path(args.state).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.state).write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
+        records[story] = {**now, "approved_at": args.approved_at}
+        save(args.state, records)
         return 0
 
-    if args.story not in records:
-        print(f"{args.story}: no approval record", file=sys.stderr)
+    try:
+        reasons = changes(records[story], now)
+        approved_at = records[story]["approved_at"]
+    except (KeyError, TypeError) as error:
+        print(f"{story}: no usable approval record: {error}", file=sys.stderr)
         return 2
-    reasons = changes(records[args.story], now)
     if reasons:
-        print(f"{args.story}: RE-STOP: " + " | ".join(reasons))
+        records[story]["restopped"] = " | ".join(reasons)
+        save(args.state, records)
+        print(f"{story}: RE-STOP: {records[story]['restopped']}")
         return 3
-    print(f"{args.story}: covered by the approval of {records[args.story]['approved_at']}")
+    print(f"{story}: covered by the approval of {approved_at}")
     return 0
 
 
